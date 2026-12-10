@@ -45,3 +45,19 @@ inside the mode-0700 application-support directory and is chmod 0600. This does
 not isolate mutually untrusted processes running as the same macOS user: same-user
 processes remain inside the local trust boundary and require OS account separation
 for stronger isolation.
+
+
+## Additional process restrictions
+
+STRICT_LOCAL also refuses local stdio MCP child processes, team-kit plugin
+operations and external package installation through `npx skills`. The LLM
+engine refuses the Claude CLI provider for background-triggered jobs; manual
+and explicitly invoked Claude Code CLI workflows remain the exception. This
+prevents scheduled/background work from silently using the user's Anthropic
+session. Direct local HTTP MCP and remote/team services remain disabled.
+
+The local policy checker scans the Swift sources for alternate URLSession and
+Network.framework networking paths, verifies the explicit process guards, and
+fails if a hosted runner or upstream-overwrite workflow is present. It is a
+static regression gate, not a substitute for macOS runtime capture or a formal
+security audit.
