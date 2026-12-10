@@ -1,0 +1,37 @@
+name: Strict validation
+
+on:
+  push:
+    branches:
+      - strict/phase-0-engineering-baseline
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  strict-validation:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify Strict build graph and source
+        run: python3 scripts/strict-zero-egress-gate.py
+
+      - name: Run local transcript parser tests
+        run: swift test --filter AgtStrictCoreTests
+
+      - name: Build the standalone macOS app
+        run: swift build --product AgentCompanionStrict
+
+      - name: Run reproducible membership microbenchmark
+        run: |
+          set -euo pipefail
+          swiftc -O benchmarks/profile-membership.swift -o /tmp/profile-membership
+          for n in 8 16 32 64 128 256 512 1024 2048 4096; do
+            PROFILES="$n" COPIES=500000 REPEATS=7 /tmp/profile-membership
+          done
