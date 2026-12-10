@@ -53,14 +53,20 @@ public struct KitTools: Sendable {
     public var claude: String?
     public var npx: String?
     public var home: URL
-    public var allowTeamKitInstall: Bool
-    public var allowExternalPackageInstall: Bool
+    var allowTeamKitInstall: Bool
+    var allowExternalPackageInstall: Bool
     public var run: @Sendable (_ exe: String, _ args: [String], _ env: [String: String], _ timeout: TimeInterval) -> (Int32, String)
 
     public init(claude: String?, npx: String?, home: URL,
-                allowTeamKitInstall: Bool = AgtSecurityPolicy.allowTeamKitInstall,
-                allowExternalPackageInstall: Bool = AgtSecurityPolicy.allowExternalPackageInstall,
                 run: @escaping @Sendable (String, [String], [String: String], TimeInterval) -> (Int32, String) = KitTools.runProcess) {
+        self.init(claude: claude, npx: npx, home: home,
+                  allowTeamKitInstall: AgtSecurityPolicy.allowTeamKitInstall,
+                  allowExternalPackageInstall: AgtSecurityPolicy.allowExternalPackageInstall, run: run)
+    }
+
+    init(claude: String?, npx: String?, home: URL, allowTeamKitInstall: Bool,
+         allowExternalPackageInstall: Bool,
+         run: @escaping @Sendable (String, [String], [String: String], TimeInterval) -> (Int32, String) = KitTools.runProcess) {
         self.claude = claude; self.npx = npx; self.home = home
         self.allowTeamKitInstall = allowTeamKitInstall
         self.allowExternalPackageInstall = allowExternalPackageInstall
