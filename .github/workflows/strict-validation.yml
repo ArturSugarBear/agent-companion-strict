@@ -39,3 +39,9 @@ jobs:
           for n in 8 16 32 64 128 256 512 1024 2048 4096; do
             PROFILES="$n" COPIES=500000 REPEATS=7 /tmp/profile-membership
           done
+
+      - name: Benchmark cold and cached local session discovery
+        run: |
+          set -euo pipefail
+          swiftc -O Sources/AgtStrictCore/SessionModels.swift Sources/AgtStrictCore/SessionCatalog.swift benchmarks/session-catalog-cache.swift -o /tmp/session-catalog-cache
+          SESSIONS=1000 TEXT_BYTES=65536 /tmp/session-catalog-cache
