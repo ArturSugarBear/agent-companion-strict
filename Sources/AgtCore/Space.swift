@@ -227,6 +227,7 @@ public struct SpaceSecrets: Sendable {
     public init(service: String = Space.keychainService) { self.service = service }
 
     public func get(_ account: String) -> String? {
+        guard AgtSecurityPolicy.allowTeamNetwork else { return nil }
         let r = Self.security(["find-generic-password", "-s", service, "-a", account, "-w"], stdin: nil)
         guard r.status == 0 else { return nil }
         let v = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -237,6 +238,7 @@ public struct SpaceSecrets: Sendable {
     /// value or in the account name (which carries an identifier returned by the server) would make it read a second
     /// command. Nothing like that is written.
     public func set(_ value: String, for account: String) throws {
+        guard AgtSecurityPolicy.allowTeamNetwork else { throw SpaceError.keys("Team keychain access disabled by STRICT_LOCAL") }
         guard !value.isEmpty, !account.isEmpty, Space.isPlain(value), Space.isPlain(account), Space.isPlain(service) else {
             throw SpaceError.keys(L("invalid keychain value or name"))
         }
