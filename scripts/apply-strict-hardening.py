@@ -189,8 +189,8 @@ struct UpdateSettings: View {
 
 p = R / "Package.swift"
 s = p.read_text()
-s = s.replace('        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.10.1"),\\n', '')
-s = s.replace(',\\n                                                         .product(name: "Sparkle", package: "Sparkle")]', ']')
+s = s.replace('        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.10.1"),' + chr(10), '')
+s = s.replace(',' + chr(10) + '                                                         .product(name: "Sparkle", package: "Sparkle")]', ']')
 if "sparkle-project/Sparkle.git" in s or 'product(name: "Sparkle"' in s: raise SystemExit("Sparkle dependency still in Package.swift")
 p.write_text(s)
 
