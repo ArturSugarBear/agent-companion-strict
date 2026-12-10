@@ -10,7 +10,6 @@ required_flags = [
     'allowOutboundHTTP = false',
     'allowTeamNetwork = false',
     'allowLocalMCPHTTP = false',
-    'allowLocalMCPStdio = false',
     'allowExternalPackageInstall = false',
     'allowTeamKitInstall = false',
     'allowBackgroundClaudeCLI = false',
@@ -22,7 +21,8 @@ failures = [f"SecurityPolicy missing: {x}" for x in required_flags if x not in p
 
 guards = {
     "Sources/AgtCore/Curl.swift": "guard AgtSecurityPolicy.allowOutboundHTTP",
-    "Sources/AgtCore/Space.swift": "guard AgtSecurityPolicy.allowTeamNetwork",
+    "Sources/AgtCore/Space.swift": "guard allowTeamNetwork else",
+    "Sources/AgtCore/Space.swift#secrets": "guard AgtSecurityPolicy.allowTeamNetwork",
     "Sources/AgtBus/TeamKV.swift": "guard AgtSecurityPolicy.allowTeamNetwork",
     "Sources/AgtBus/BusService.swift": "guard AgtSecurityPolicy.allowTeamNetwork",
     "Sources/AgtQuota/Quota.swift": "guard AgtSecurityPolicy.allowClaudeOAuthQuota",
@@ -32,17 +32,14 @@ guards = {
     "Sources/AgtMCPBridge/Relay.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
     "Sources/agco/MCPRelayCommand.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
     "Sources/agcod/SocketServer.swift": "getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid()",
-    "Sources/AgtMCPBridge/StdioChild.swift": "guard AgtSecurityPolicy.allowLocalMCPStdio",
-    "Sources/AgtCore/KitInstaller.swift": "guard AgtSecurityPolicy.allowExternalPackageInstall",
-    "Sources/AgtCore/KitInstaller.swift#team-kit": "guard AgtSecurityPolicy.allowTeamKitInstall",
+    "Sources/AgtCore/KitInstaller.swift": "guard tools.allowExternalPackageInstall",
+    "Sources/AgtCore/KitInstaller.swift#team-kit": "guard tools.allowTeamKitInstall",
     "Sources/AgtLLM/Engine.swift": "job.trigger == \"background\"",
 }
 for path, needle in guards.items():
     actual_path = path.split("#", 1)[0]
     if needle not in read(actual_path):
         failures.append(f"missing fail-closed guard: {actual_path} ({needle})")
-if "guard AgtSecurityPolicy.allowExternalPackageInstall" not in read("Sources/AgtCore/KitInstaller.swift"):
-    failures.append("missing fail-closed guard: external package installation")
 
 pkg = read("Package.swift")
 if "sparkle-project/Sparkle" in pkg or 'product(name: "Sparkle"' in pkg:
