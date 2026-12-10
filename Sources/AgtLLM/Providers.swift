@@ -198,7 +198,7 @@ struct ClaudeCLIProvider: LLMProvider {
         // Dedicated cwd: the ingester ignores this project (§7.4). No persistence, no tools, no MCP, and no
         // user settings, hence no hooks (no Notion row, no bus message consumed).
         p.currentDirectoryURL = config.runsDir
-        p.arguments = ["-p", "--output-format", "json", "--model", link.model, "--no-session-persistence",
+        p.arguments = ["-p", "--safe-mode", "--output-format", "json", "--model", link.model, "--no-session-persistence",
                        "--strict-mcp-config", "--setting-sources", "", "--system-prompt", req.system, "--tools", ""]
         p.environment = Self.cleanEnvironment(configDir: profile.configDir)
         let out = Pipe(), err = Pipe(), input = Pipe()
