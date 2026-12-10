@@ -39,3 +39,8 @@ jobs:
         run: swift build -c release --product agco
       - name: Build macOS app
         run: swift build -c release --product AgtApp
+      - name: Benchmark adaptive profile membership
+        run: |
+          swiftc -O benchmarks/profile-membership.swift -o /tmp/profile-membership
+          PROFILES=8 COPIES=500000 REPEATS=7 /tmp/profile-membership
+          PROFILES=4096 COPIES=500000 REPEATS=7 /tmp/profile-membership
