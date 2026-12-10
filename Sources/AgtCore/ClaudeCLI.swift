@@ -40,7 +40,10 @@ public enum ClaudeCLI {
     /// Runs `claude <args>`; `input` goes to standard input (closed otherwise). Reads and writes in
     /// parallel: an input or output of several MB would fill the pipe.
     public static func run(_ args: [String], cwd: String, configDir: String, input: String? = nil,
-                           timeout: TimeInterval, binary path: String? = nil) throws -> Output {
+                           timeout: TimeInterval, binary path: String? = nil, userInitiated: Bool = false) throws -> Output {
+        guard AgtSecurityPolicy.allowUserInvokedClaudeCLI, userInitiated else {
+            throw AgtError.refused("Claude Code CLI requires an explicit user-triggered operation in STRICT_LOCAL")
+        }
         guard let bin = binary(path) else { throw AgtError.refused(L("claude binary not found")) }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
