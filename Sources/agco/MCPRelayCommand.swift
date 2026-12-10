@@ -17,6 +17,7 @@ struct MCPRelayCommand: ParsableCommand {
     @Argument(parsing: .postTerminator, help: ArgumentHelp(L("Original command, after --."))) var command: [String] = []
 
     func run() throws {
+        guard AgtSecurityPolicy.allowLocalMCPHTTP else { throw ValidationError("MCP HTTP relay disabled by STRICT_LOCAL") }
         guard let exe = command.first else { throw ValidationError(L("original command expected after --")) }
         let args = Array(command.dropFirst())
         // Without the bridge key (unreadable file), no shared copy: the bridge would refuse the session.

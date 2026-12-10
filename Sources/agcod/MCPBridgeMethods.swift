@@ -101,6 +101,12 @@ extension Services {
         mcpBridgeLock.lock(); defer { mcpBridgeLock.unlock() }
         let stored = d.setting(mcpBridgeKey, as: MCPBridgeSetting.self)
         var st = MCPBridgeState(setting: stored?.isOn == true ? stored : nil, stored: stored)
+        guard AgtSecurityPolicy.allowLocalMCPHTTP else {
+            st.setting = nil
+            st.error = "Local HTTP MCP disabled by STRICT_LOCAL"
+            mcpBridgeState = st
+            return st
+        }
         defer { mcpBridgeState = st }
         guard let setting = st.setting else {
             // Bridge turned off: the list of declared servers stays readable for the Tools screen.

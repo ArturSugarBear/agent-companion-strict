@@ -13,7 +13,6 @@ let package = Package(
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // App updates (EdDSA-signed feed): binary framework, embedded by scripts/build-app.sh.
-        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.10.1"),
     ],
     targets: [
         .target(name: "AgtCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
@@ -37,8 +36,7 @@ let package = Package(
             "AgtCore", "AgtLive", "AgtLifecycle", "AgtLLM", "AgtQuota", "AgtMCPBridge", "AgtTools", .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
-        .executableTarget(name: "AgtApp", dependencies: ["AgtCore", "AgtLLM", "AgtQuota", "AgtRecapImage", .product(name: "GRDB", package: "GRDB.swift"),
-                                                         .product(name: "Sparkle", package: "Sparkle")]),
+        .executableTarget(name: "AgtApp", dependencies: ["AgtCore", "AgtLLM", "AgtQuota", "AgtRecapImage", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "AgtCoreTests", dependencies: ["AgtCore"]),
         .testTarget(name: "AgtIngestTests", dependencies: ["AgtCore", "AgtIngest"]),
         .testTarget(name: "AgtLLMTests", dependencies: ["AgtCore", "AgtLLM", "AgtIngest", .product(name: "GRDB", package: "GRDB.swift")]),

@@ -53,6 +53,10 @@ final class NodeService: @unchecked Sendable {
 
     /// Launches the node if it is not running, and keeps it running.
     func ensureRunning() {
+        guard AgtSecurityPolicy.allowTeamNetwork else {
+            lock.withLock { wanted = false; lastError = "Peer networking disabled by STRICT_LOCAL" }
+            return
+        }
         lock.withLock { wanted = true }
         queue.async { self.launch() }
     }

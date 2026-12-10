@@ -26,9 +26,5 @@
   </array>
   <key>NSAppleEventsUsageDescription</key>
   <string>Agent Companion drives iTerm2 to go to a session's tab, open one to resume it and restore your tabs after a restart.</string>
-  <key>NSLocalNetworkUsageDescription</key>
-  <string>Agent Companion looks for your team's Macs on the local network to reach them directly, without a relay.</string>
-  <key>NSBonjourServices</key>
-  <array><string>_agco-node._udp</string></array>
 </dict>
 </plist>

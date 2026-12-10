@@ -83,6 +83,7 @@ final class MCPHTTPServer: @unchecked Sendable {
     }
 
     func start() throws {
+        guard AgtSecurityPolicy.allowLocalMCPHTTP else { throw MCPBridgeFailure("MCP HTTP listener disabled by STRICT_LOCAL") }
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw MCPBridgeFailure(L(format: "socket: %@", String(cString: strerror(errno)))) }
         // Before anything else: a process launched in the meantime does not inherit the descriptor, which would keep the port.

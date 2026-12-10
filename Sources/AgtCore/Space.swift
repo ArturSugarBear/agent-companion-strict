@@ -344,6 +344,7 @@ public struct SpaceClient: Sendable {
 
     @discardableResult
     public func call(_ method: String, _ path: String, body: [String: Any]? = nil, token: String? = nil) throws -> [String: Any] {
+        guard AgtSecurityPolicy.allowTeamNetwork else { throw SpaceError.transport("Team networking disabled by STRICT_LOCAL") }
         guard let url = URL(string: server + path) else { throw SpaceError.invalid(L("invalid address")) }
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method

@@ -124,6 +124,7 @@ public enum ClaudeKeychain {
     /// Reads the item. Several items can carry the same service (only one has `claudeAiOauth`):
     /// the account matching the user name first, then the first one found. A timeout is retried once.
     public static func lookup(configDir: String, run: (([String]) -> (Int32, String))? = nil) -> Lookup {
+        guard AgtSecurityPolicy.allowClaudeOAuthQuota else { return .absent }
         let exec = run ?? { args in securityRun(args) }
         var failure: String?
         for s in services(configDir: configDir) {
@@ -216,6 +217,9 @@ public enum UsageEndpoint {
     }
 
     public static func fetch(token: String, timeout: Int = 20) -> Result<[QuotaWindow], Failure> {
+        guard AgtSecurityPolicy.allowClaudeOAuthQuota else {
+            return .failure(.network("Claude OAuth quota disabled by STRICT_LOCAL"))
+        }
         func quote(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
         let config = [
             "header = \(quote("Authorization: Bearer \(token)"))",

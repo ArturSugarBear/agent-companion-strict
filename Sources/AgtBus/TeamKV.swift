@@ -4,6 +4,7 @@ import Foundation
 /// Runs the `nats` client and returns its exit code and its output (standard output and error merged).
 public enum NatsCLI {
     public static func run(_ nats: String, _ args: [String], env: [String: String] = [:], timeout: TimeInterval = 5) -> (Int32, String) {
+        guard AgtSecurityPolicy.allowTeamNetwork else { return (-1, "NATS disabled by STRICT_LOCAL") }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: nats)
         p.arguments = args

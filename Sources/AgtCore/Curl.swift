@@ -17,6 +17,9 @@ public enum Curl {
 
     public static func request(_ method: String, _ url: URL, headers: [String: String] = [:], body: Data? = nil,
                                timeout: TimeInterval = 30, started: ((Process) -> Void)? = nil) throws -> Response {
+        guard AgtSecurityPolicy.allowOutboundHTTP else {
+            throw NetworkError(message: "Outbound HTTP disabled by STRICT_LOCAL")
+        }
         let fm = FileManager.default
         var file: URL?
         if let body {

@@ -55,6 +55,10 @@ public final class MCPRelay: @unchecked Sendable {
 
     /// Reads stdin until it ends. Each request runs in its own task: a long call does not block the others.
     public func run(input: FileHandle = .standardInput) async {
+        guard AgtSecurityPolicy.allowLocalMCPHTTP else {
+            FileHandle.standardError.write(Data("MCP HTTP relay disabled by STRICT_LOCAL\n".utf8))
+            return
+        }
         for await data in Self.lines(of: input) {
             // Local copy: a plain pipe, in order of arrival.
             if let l = lock.withLock({ local }) { l.send(data); continue }

@@ -173,6 +173,7 @@ public final class BusService: @unchecked Sendable {
     // MARK: Cycle
 
     public func start() {
+        guard AgtSecurityPolicy.allowTeamNetwork else { return }
         q.async { self.reconcile() }
         let t = DispatchSource.makeTimerSource(queue: q)
         t.schedule(deadline: .now() + 30, repeating: 30)
@@ -194,6 +195,12 @@ public final class BusService: @unchecked Sendable {
     public func refresh() { q.async { self.reconcile() } }
 
     private func reconcile() {
+        guard AgtSecurityPolicy.allowTeamNetwork else {
+            for reader in readers.values { reader.stop() }
+            readers.removeAll()
+            stopLocalServer()
+            return
+        }
         if localEnabled() { startLocalServer() } else { stopLocalServer() }
         let active = activeConfigs()
         let names = Set(active.map(\.name))
