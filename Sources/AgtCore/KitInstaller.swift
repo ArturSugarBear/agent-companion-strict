@@ -53,11 +53,18 @@ public struct KitTools: Sendable {
     public var claude: String?
     public var npx: String?
     public var home: URL
+    public var allowTeamKitInstall: Bool
+    public var allowExternalPackageInstall: Bool
     public var run: @Sendable (_ exe: String, _ args: [String], _ env: [String: String], _ timeout: TimeInterval) -> (Int32, String)
 
     public init(claude: String?, npx: String?, home: URL,
+                allowTeamKitInstall: Bool = AgtSecurityPolicy.allowTeamKitInstall,
+                allowExternalPackageInstall: Bool = AgtSecurityPolicy.allowExternalPackageInstall,
                 run: @escaping @Sendable (String, [String], [String: String], TimeInterval) -> (Int32, String) = KitTools.runProcess) {
-        self.claude = claude; self.npx = npx; self.home = home; self.run = run
+        self.claude = claude; self.npx = npx; self.home = home
+        self.allowTeamKitInstall = allowTeamKitInstall
+        self.allowExternalPackageInstall = allowExternalPackageInstall
+        self.run = run
     }
 
     /// Binaries found in the usual locations (the daemon does not have a terminal's PATH).
@@ -248,7 +255,7 @@ public struct KitInstaller: Sendable {
     // MARK: Plugins
 
     func claude(_ profile: String, _ args: [String], timeout: TimeInterval = 120) -> (ok: Bool, out: String) {
-        guard AgtSecurityPolicy.allowTeamKitInstall else { return (false, "Team kit plugin operations disabled by STRICT_LOCAL") }
+        guard tools.allowTeamKitInstall else { return (false, "Team kit plugin operations disabled by STRICT_LOCAL") }
         guard let exe = tools.claude else { return (false, L("claude command not found")) }
         let (st, out) = tools.run(exe, args + ["--json"], ["CLAUDE_CONFIG_DIR": profile], timeout)
         // One JSON line per result; "outcome" says whether the operation succeeded.
@@ -350,7 +357,7 @@ public struct KitInstaller: Sendable {
     }
 
     func npxSkills(_ args: [String]) -> (ok: Bool, out: String) {
-        guard AgtSecurityPolicy.allowExternalPackageInstall else { return (false, "External package installation disabled by STRICT_LOCAL") }
+        guard tools.allowExternalPackageInstall else { return (false, "External package installation disabled by STRICT_LOCAL") }
         guard let exe = tools.npx else { return (false, L("npx command not found (Node.js)")) }
         let (st, out) = tools.run(exe, ["-y", "skills"] + args, ["HOME": tools.home.path, "DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1"], 300)
         return (st == 0, String(out.trimmingCharacters(in: .whitespacesAndNewlines).suffix(400)))
