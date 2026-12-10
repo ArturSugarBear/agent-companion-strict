@@ -95,7 +95,7 @@ extension Services {
             var failure: String?
             do {
                 let r = try ClaudeCLI.run(args, cwd: target.cwd ?? NSHomeDirectory(), configDir: target.configDir, timeout: 600,
-                                          binary: llm?.setting("llm.claude_path")?.stringValue)
+                                          binary: llm?.setting("llm.claude_path")?.stringValue, userInitiated: true)
                 answer = SessionAsk.parse(Data(r.stdout.utf8))
                 if r.timedOut { failure = L("no answer after 10 minutes") }
                 else if let a = answer, a.isError { failure = a.text }
