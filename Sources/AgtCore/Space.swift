@@ -278,7 +278,7 @@ public struct SpaceSecrets: Sendable {
 /// Calls to `agco-comptes`. Synchronous: the daemon makes them off the main thread, one request at a time.
 public struct SpaceClient: Sendable {
     public let server: String
-    public let allowTeamNetwork: Bool
+    let allowTeamNetwork: Bool
     public var timeout: TimeInterval = 15
 
     public init(server: String) { self.init(server: server, allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork) }
