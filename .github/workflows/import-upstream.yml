@@ -7,6 +7,7 @@ on:
       - strict/phase-0-engineering-baseline
     paths:
       - .github/workflows/import-upstream.yml
+      - IMPORT-UPSTREAM-NOW.txt
 
 permissions:
   contents: write
