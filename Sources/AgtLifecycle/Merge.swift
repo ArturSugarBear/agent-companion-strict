@@ -383,7 +383,7 @@ public final class SessionMerge: @unchecked Sendable {
     /// servers, no CLAUDE.md.
     func claude(_ args: [String], cwd: String, configDir: String, timeout: TimeInterval) throws -> ClaudeCLI.Output {
         try ClaudeCLI.run(["-p", "--safe-mode", "--strict-mcp-config"] + args, cwd: cwd, configDir: configDir,
-                          timeout: timeout, binary: claudePath())
+                          timeout: timeout, binary: claudePath(), userInitiated: true)
     }
 
     static func clip(_ s: String, _ n: Int) -> String {
