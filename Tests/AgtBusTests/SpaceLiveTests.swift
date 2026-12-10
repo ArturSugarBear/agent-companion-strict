@@ -46,7 +46,7 @@ struct SpaceLiveTests {
     func login(_ email: String, name: String) throws -> Mac {
         let marker = "à \(email) : Code de connexion"
         let seen = logs().components(separatedBy: marker).count - 1
-        let c = SpaceClient(server: url)
+        let c = SpaceClient(server: url, allowTeamNetwork: true)
         try c.askCode(email: email)
         var code: String?
         for _ in 0..<20 where code == nil {
@@ -62,7 +62,7 @@ struct SpaceLiveTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let sentinel = dir.appendingPathComponent("\(v.deviceID).creds")
         try Data(v.sentinel.utf8).write(to: sentinel)
-        return Mac(client: SpaceTeamClient(server: url, token: v.token, accountID: v.accountID, email: email, deviceID: v.deviceID, keys: keys, store: MemorySpaceStore()),
+        return Mac(client: SpaceTeamClient(server: url, token: v.token, accountID: v.accountID, email: email, deviceID: v.deviceID, keys: keys, store: MemorySpaceStore(), allowTeamNetwork: true),
                    sentinel: sentinel, natsURL: v.natsURL)
     }
 
