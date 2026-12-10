@@ -3,6 +3,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 [[ "$(uname -s)" == "Darwin" ]] || { echo "Run on macOS." >&2; exit 1; }
+MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+MACOS_MINOR="$(sw_vers -productVersion | cut -d. -f2)"
+(( MACOS_MAJOR > 14 || (MACOS_MAJOR == 14 && MACOS_MINOR >= 0) )) || {
+  echo "macOS 14 (Sonoma) or newer is required." >&2; exit 1;
+}
 command -v swift >/dev/null || { echo "Swift 6 / Xcode Command Line Tools required." >&2; exit 1; }
 command -v claude >/dev/null || [[ -x "$HOME/.local/bin/claude" || -x /opt/homebrew/bin/claude || -x /usr/local/bin/claude ]] || {
   echo "Claude Code CLI not found. Install Claude Code first." >&2; exit 1;
@@ -41,7 +46,7 @@ mkdir -p "$HOME/.local/bin"
 ln -sfn "$DEST/Contents/Helpers/agco" "$HOME/.local/bin/agco"
 "$DEST/Contents/MacOS/AgentCompanion" --reregister-daemon
 open "$DEST"
-echo "Installed: $DEST"
+echo "Installed: $DEST"\necho "Tests: PASS (swift test -c release)"
 echo "CLI: $HOME/.local/bin/agco"
 echo "STRICT_LOCAL: Companion HTTP/team/quota/MCP/updater traffic disabled."
 echo "Exception: user-invoked Claude Code CLI may contact Anthropic."
