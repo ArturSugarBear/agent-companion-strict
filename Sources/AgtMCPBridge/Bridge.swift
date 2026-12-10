@@ -17,11 +17,13 @@ public final class MCPBridge: @unchecked Sendable {
 
     /// `keyFile`: key that signs the session ids, kept from one daemon launch to the next.
     public convenience init(port: UInt16, keyFile: URL, path: String = MCPSpecReader.defaultPath(), tuning: MCPTuning = MCPTuning()) throws {
-        try self.init(port: port, keyFile: keyFile, path: path, tuning: tuning, allowLocalHTTP: AgtSecurityPolicy.allowLocalMCPHTTP)
+        try self.init(port: port, keyFile: keyFile, path: path, tuning: tuning,
+                      allowLocalHTTP: AgtSecurityPolicy.allowLocalMCPHTTP,
+                      allowLocalStdio: AgtSecurityPolicy.allowLocalMCPStdio)
     }
 
     init(port: UInt16, keyFile: URL, path: String = MCPSpecReader.defaultPath(), tuning: MCPTuning = MCPTuning(),
-         allowLocalHTTP: Bool) throws {
+         allowLocalHTTP: Bool, allowLocalStdio: Bool) throws {
         self.path = path
         self.tuning = tuning
         let tokens = try SessionTokens(keyFile: keyFile)
@@ -70,7 +72,7 @@ public final class MCPBridge: @unchecked Sendable {
             removed.append(h)
             hubs[name] = nil
         }
-        for (name, s) in wanted where hubs[name] == nil { hubs[name] = MCPHub(spec: s, path: path, tuning: tuning) }
+        for (name, s) in wanted where hubs[name] == nil { hubs[name] = MCPHub(spec: s, path: path, tuning: tuning, allowLocalStdio: allowLocalStdio) }
         lock.unlock()
         for h in removed { h.shutdown() }
     }
