@@ -170,6 +170,9 @@ struct ClaudeCLIProvider: LLMProvider {
     static func binary(_ configured: String?) -> String? { ClaudeCLI.binary(configured) }
 
     func complete(_ req: LLMRequest, link: ChainLink) throws -> LLMResponse {
+        guard AgtSecurityPolicy.allowUserInvokedClaudeCLI else {
+            throw LLMFailure(.configuration, "Claude Code CLI disabled by STRICT_LOCAL")
+        }
         guard let bin = Self.binary(config.claudePath) else { throw LLMFailure(.configuration, L("claude -p: claude binary not found")) }
         if let wanted = link.profile {
             guard let profile = config.profiles.first(where: { $0.label == wanted || $0.configDir == wanted }) else {
