@@ -16,7 +16,7 @@ import Testing
         let k = key ?? sharedKey
         var t = MCPTuning()
         t.restartDelays = [0.2]
-        let b = try MCPBridge(port: port, keyFile: k, tuning: t)
+        let b = try MCPBridge(port: port, keyFile: k, tuning: t, allowLocalHTTP: true)
         b.keepAlive = 1
         try b.start()
         b.setServers([spec()])
@@ -285,12 +285,12 @@ import Testing
 
     /// A stopped bridge has released its port: the next one opens it right away (setting turned off then on, bridge restarted).
     @Test func aStoppedBridgeHasFreedItsPort() throws {
-        let first = try MCPBridge(port: 0, keyFile: Self.sharedKey)
+        let first = try MCPBridge(port: 0, keyFile: Self.sharedKey, allowLocalHTTP: true)
         try first.start()
         let port = first.port
         first.stop()
         for _ in 0..<300 {
-            let b = try MCPBridge(port: port, keyFile: Self.sharedKey)
+            let b = try MCPBridge(port: port, keyFile: Self.sharedKey, allowLocalHTTP: true)
             try b.start()
             b.stop()
         }
@@ -298,10 +298,10 @@ import Testing
 
     /// A port held by another bridge stays refused, with its reason: the open retry does not swallow it.
     @Test func aPortHeldBySomeoneElseIsStillRefused() throws {
-        let holder = try MCPBridge(port: 0, keyFile: Self.sharedKey)
+        let holder = try MCPBridge(port: 0, keyFile: Self.sharedKey, allowLocalHTTP: true)
         try holder.start()
         defer { holder.stop() }
-        let second = try MCPBridge(port: holder.port, keyFile: Self.sharedKey)
+        let second = try MCPBridge(port: holder.port, keyFile: Self.sharedKey, allowLocalHTTP: true)
         defer { second.stop() }
         #expect { try second.start() } throws: { "\($0)".contains("Address already in use") }
     }
