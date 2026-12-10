@@ -24,6 +24,27 @@ final class SessionCatalogTests: XCTestCase {
         XCTAssertEqual(results.first?.profileName, "claude")
     }
 
+
+    func testDoesNotFollowSymlinkedProjectsRoot() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let config = home.appendingPathComponent(".claude", isDirectory: true)
+        let outside = home.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        let outsideProjects = outside.appendingPathComponent("projects/project-a", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideProjects, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let transcript = outsideProjects.appendingPathComponent("123e4567-e89b-12d3-a456-426614174000.jsonl")
+        let line = #"{"type":"user","uuid":"u-1","message":{"role":"user","content":"must not be followed"}}"#
+        try (line + "\\n").write(to: transcript, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: config.appendingPathComponent("projects", isDirectory: true),
+            withDestinationURL: outside.appendingPathComponent("projects", isDirectory: true)
+        )
+
+        XCTAssertTrue(SessionCatalog.scan(homeDirectory: home).isEmpty)
+    }
+
     func testRefreshCanReuseUnchangedSummaryCache() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let project = home.appendingPathComponent(".claude/projects/project-a", isDirectory: true)
