@@ -21,7 +21,7 @@ import Testing
         return ["/opt/homebrew/bin/\(name)", "/usr/local/bin/\(name)"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    static let available = binary("nats") != nil && binary("nats-server") != nil
+    static let available = AgtSecurityPolicy.allowTeamNetwork && binary("nats") != nil && binary("nats-server") != nil
 
     final class Server {
         let process = Process()
