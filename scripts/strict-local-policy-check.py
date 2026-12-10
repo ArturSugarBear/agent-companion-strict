@@ -52,7 +52,7 @@ info = read("Resources/bundle/Info.plist")
 if "NSBonjourServices" in info or "NSLocalNetworkUsageDescription" in info:
     failures.append("local-network / Bonjour capability remains advertised")
 
-# Reject alternate in-process networking stacks: all Companion HTTP must pass the guarded Curl transport.
+# Reject alternate in-process networking stacks, except SpaceClient's separately guarded team transport.
 import re
 for source in (ROOT / "Sources").rglob("*.swift"):
     content = source.read_text(encoding="utf-8")
