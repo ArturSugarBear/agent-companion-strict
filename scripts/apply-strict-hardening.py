@@ -1,5 +1,5 @@
 from pathlib import Path
-R = Path(__file__).resolve().parents[2]
+R = Path(__file__).resolve().parents[1]
 
 def edit(path, old, new):
     p = R / path
