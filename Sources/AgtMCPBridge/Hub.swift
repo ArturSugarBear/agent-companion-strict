@@ -81,11 +81,14 @@ public final class MCPHub: @unchecked Sendable {
     static let knownVersions = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
     static let defaultVersion = "2025-06-18"
 
-    public init(spec: MCPServerSpec, path: String, tuning: MCPTuning = MCPTuning()) {
-        self.spec = spec; self.path = path; self.tuning = tuning
-        queue = DispatchQueue(label: "agcod.mcp.\(spec.name)")
+    public convenience init(spec: MCPServerSpec, path: String, tuning: MCPTuning = MCPTuning()) {
+        self.init(spec: spec, path: path, tuning: tuning, allowLocalStdio: AgtSecurityPolicy.allowLocalMCPStdio)
     }
 
+    init(spec: MCPServerSpec, path: String, tuning: MCPTuning = MCPTuning(), allowLocalStdio: Bool) {
+        self.spec = spec; self.path = path; self.tuning = tuning; self.allowLocalStdio = allowLocalStdio
+        queue = DispatchQueue(label: "agcod.mcp.\(spec.name)")
+    }
     // MARK: - Session side (called by the HTTP transport)
 
     /// Opens a session: starts the server if needed, then returns the stored `initialize` result.
