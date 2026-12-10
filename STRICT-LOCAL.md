@@ -66,3 +66,13 @@ Network.framework networking paths, verifies the explicit process guards, and
 fails if a hosted runner or upstream-overwrite workflow is present. It is a
 static regression gate, not a substitute for macOS runtime capture or a formal
 security audit.
+
+
+## Release and security evidence status
+
+- The source repository is currently public. Do not commit proprietary source, internal project data, or credentials until the repository owner changes its visibility to private. The strict runtime profile does not change GitHub repository visibility.
+- The complete Swift test suite has not yet been executed on macOS in this environment. The installer will stop before installation if any test fails.
+- Runtime packet capture proving zero Companion-originated egress has not yet been performed. Static policy checks are regression checks, not packet-level proof.
+- The daemon accepts same-effective-UID clients. This protects against other OS users, not malicious processes running as the same user.
+- The app is ad-hoc signed and not notarized. It is not yet an enterprise-approved build.
+- No end-to-end 100x performance result is claimed. The profile-membership microbenchmark is an isolated operation only.
