@@ -1,0 +1,31 @@
+name: Apply Strict Local hardening
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apply-strict-hardening.yml
+      - scripts/apply-strict-hardening.py
+
+permissions:
+  contents: write
+
+jobs:
+  harden:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply fail-closed Strict Local profile
+        run: python3 scripts/apply-strict-hardening.py
+      - name: Commit directly to main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Package.swift Sources Resources scripts/install-strict.sh STRICT-LOCAL.md
+          git diff --cached --quiet && exit 0
+          git commit -m "security: enforce Strict Local runtime policy"
+          git push origin HEAD:main
