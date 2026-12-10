@@ -38,6 +38,7 @@ public final class MCPHub: @unchecked Sendable {
     public let spec: MCPServerSpec
     let path: String
     let tuning: MCPTuning
+    let allowLocalStdio: Bool
     let queue: DispatchQueue
 
     private enum Phase: String { case stopped, starting, ready, backoff }
@@ -350,7 +351,7 @@ public final class MCPHub: @unchecked Sendable {
         let gen = generation
         stopping = false
         do {
-            child = try StdioChild.launch(spec: spec, path: path, queue: queue,
+            child = try StdioChild.launch(spec: spec, path: path, queue: queue, allowLocalStdio: allowLocalStdio,
                                           onLine: { [weak self] in self?.serverLine($0, generation: gen) },
                                           onExit: { [weak self] in self?.childExited($0, generation: gen) })
         } catch {
