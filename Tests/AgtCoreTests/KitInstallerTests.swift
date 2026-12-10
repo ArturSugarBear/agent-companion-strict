@@ -44,7 +44,8 @@ import Testing
             try fm.createSymbolicLink(at: p.appendingPathComponent("CLAUDE.md"), withDestinationURL: md)
         }
         let rec = Recorder()
-        let tools = KitTools(claude: "/fake/claude", npx: "/fake/npx", home: home) { exe, args, env, _ in
+        let tools = KitTools(claude: "/fake/claude", npx: "/fake/npx", home: home,
+                             allowTeamKitInstall: true, allowExternalPackageInstall: true) { exe, args, env, _ in
             rec.record(exe, args, env)
             return (0, exe.hasSuffix("claude") ? #"{"outcome":"ok"}"# : "ok")
         }
@@ -141,6 +142,8 @@ import Testing
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         var tools = KitTools.detect()
         tools.npx = nil
+        tools.allowTeamKitInstall = true
+        tools.allowExternalPackageInstall = true
         let inst = KitInstaller(team: "e_essai", teamName: "Essai", dir: root.appendingPathComponent("kit"), tools: tools)
         let choice = KitChoice(plugins: ["outils"], profiles: [profile.path])
         let (st1, r1) = inst.apply(kit(1, env: "un", script: "echo 1"), choice: choice)
