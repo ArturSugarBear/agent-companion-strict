@@ -123,8 +123,12 @@ public enum ClaudeKeychain {
 
     /// Reads the item. Several items can carry the same service (only one has `claudeAiOauth`):
     /// the account matching the user name first, then the first one found. A timeout is retried once.
-    public static func lookup(configDir: String, run: (([String]) -> (Int32, String))? = nil,
-                               allowLookup: Bool = AgtSecurityPolicy.allowClaudeOAuthQuota) -> Lookup {
+    public static func lookup(configDir: String) -> Lookup {
+        lookup(configDir: configDir, allowLookup: AgtSecurityPolicy.allowClaudeOAuthQuota, run: nil)
+    }
+
+    static func lookup(configDir: String, allowLookup: Bool,
+                       run: (([String]) -> (Int32, String))? = nil) -> Lookup {
         guard allowLookup else { return .absent }
         let exec = run ?? { args in securityRun(args) }
         var failure: String?
