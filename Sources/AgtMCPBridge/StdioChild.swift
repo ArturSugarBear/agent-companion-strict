@@ -26,6 +26,9 @@ final class StdioChild: @unchecked Sendable {
     /// `onLine` and `onExit` are called on `queue`. `onExit` receives the raw `waitpid` status.
     static func launch(spec: MCPServerSpec, path: String, queue: DispatchQueue,
                        onLine: @escaping (Data) -> Void, onExit: @escaping (Int32) -> Void) throws -> StdioChild {
+        guard AgtSecurityPolicy.allowLocalMCPStdio else {
+            throw MCPBridgeFailure("Local stdio MCP servers are disabled by STRICT_LOCAL")
+        }
         var inPipe: [Int32] = [0, 0], outPipe: [Int32] = [0, 0]
         guard pipe(&inPipe) == 0 else { throw MCPBridgeFailure(L(format: "pipe: %@", String(cString: strerror(errno)))) }
         guard pipe(&outPipe) == 0 else {
