@@ -35,6 +35,11 @@ guards = {
     "Sources/AgtCore/KitInstaller.swift": "guard tools.allowExternalPackageInstall",
     "Sources/AgtCore/KitInstaller.swift#team-kit": "guard tools.allowTeamKitInstall",
     "Sources/AgtLLM/Engine.swift": "job.trigger == \"background\"",
+    "Sources/AgtCore/ClaudeCLI.swift": "guard AgtSecurityPolicy.allowUserInvokedClaudeCLI, userInitiated",
+    "Sources/AgtLifecycle/Merge.swift": "userInitiated: true",
+    "Sources/agcod/AskMethods.swift": "userInitiated: true",
+    "Sources/AgtCore/SpaceTeam.swift": "allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork",
+    "Sources/AgtMCPBridge/Bridge.swift": "allowLocalHTTP: AgtSecurityPolicy.allowLocalMCPHTTP",
 }
 for path, needle in guards.items():
     actual_path = path.split("#", 1)[0]
