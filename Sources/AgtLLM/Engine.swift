@@ -158,8 +158,9 @@ public final class LLMEngine: @unchecked Sendable {
                 reasons.append("Claude Code CLI is disabled by STRICT_LOCAL")
                 continue
             }
-            if kind == .claudeCLI && !AgtSecurityPolicy.allowBackgroundClaudeCLI && job.trigger == "background" {
-                reasons.append("Claude Code CLI is restricted to user-triggered jobs in STRICT_LOCAL")
+            if kind == .claudeCLI && !AgtSecurityPolicy.allowBackgroundClaudeCLI
+                && !["manual", "cli", "retry", "export"].contains(job.trigger) {
+                reasons.append("Claude Code CLI is restricted to manual, CLI, retry and export jobs in STRICT_LOCAL")
                 continue
             }
             guard isConfigured(kind, config) else { reasons.append(L(format: "%@ not configured", kind.label)); continue }
