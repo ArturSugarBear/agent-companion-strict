@@ -10,6 +10,10 @@ required_flags = [
     'allowOutboundHTTP = false',
     'allowTeamNetwork = false',
     'allowLocalMCPHTTP = false',
+    'allowLocalMCPStdio = false',
+    'allowExternalPackageInstall = false',
+    'allowTeamKitInstall = false',
+    'allowBackgroundClaudeCLI = false',
     'allowClaudeOAuthQuota = false',
     'allowAutomaticUpdates = false',
     'allowUserInvokedClaudeCLI = true',
@@ -28,6 +32,9 @@ guards = {
     "Sources/AgtMCPBridge/Relay.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
     "Sources/agco/MCPRelayCommand.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
     "Sources/agcod/SocketServer.swift": "getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid()",
+    "Sources/AgtMCPBridge/StdioChild.swift": "guard AgtSecurityPolicy.allowLocalMCPStdio",
+    "Sources/AgtCore/KitInstaller.swift": "guard AgtSecurityPolicy.allowExternalPackageInstall",
+    "Sources/AgtLLM/Engine.swift": "job.trigger == \"background\"",
 }
 for path, needle in guards.items():
     if needle not in read(path):
@@ -43,6 +50,26 @@ if "disable-library-validation" in read("Resources/bundle/AgentCompanion-app.ent
 info = read("Resources/bundle/Info.plist")
 if "NSBonjourServices" in info or "NSLocalNetworkUsageDescription" in info:
     failures.append("local-network / Bonjour capability remains advertised")
+
+# Reject alternate in-process networking stacks: all Companion HTTP must pass the guarded Curl transport.
+import re
+for source in (ROOT / "Sources").rglob("*.swift"):
+    content = source.read_text(encoding="utf-8")
+    # Strip line comments before checking API tokens to avoid matching documentation.
+    code = "\\n".join(line.split("//", 1)[0] for line in content.splitlines())
+    if re.search(r"\\bURLSession\\s*[.(]|\\bURLRequest\\s*\\(", code):
+        failures.append(f"direct URLSession networking is not allowed: {source.relative_to(ROOT)}")
+    if re.search(r"\\bNW(Connection|Listener|Browser)\\b", code):
+        failures.append(f"Network.framework socket use is not allowed: {source.relative_to(ROOT)}")
+
+# No hosted workflow may consume runner minutes or re-import upstream over the strict patch.
+workflow_dir = ROOT / ".github" / "workflows"
+if workflow_dir.exists():
+    for workflow in workflow_dir.glob("*"):
+        if workflow.is_file():
+            body = workflow.read_text(encoding="utf-8")
+            if "runs-on:" in body or "git push origin HEAD:main" in body:
+                failures.append(f"hosted runner / upstream overwrite workflow remains: {workflow.relative_to(ROOT)}")
 
 if failures:
     print("STRICT_LOCAL POLICY CHECK: FAIL")
