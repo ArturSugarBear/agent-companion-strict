@@ -7,6 +7,7 @@ import Foundation
 public final class MCPBridge: @unchecked Sendable {
     public let tuning: MCPTuning
     private let path: String
+    private let allowLocalStdio: Bool
     private let lock = NSLock()
     private var hubs: [String: MCPHub] = [:]
     private var http: MCPHTTPServer!
@@ -26,6 +27,7 @@ public final class MCPBridge: @unchecked Sendable {
          allowLocalHTTP: Bool, allowLocalStdio: Bool) throws {
         self.path = path
         self.tuning = tuning
+        self.allowLocalStdio = allowLocalStdio
         let tokens = try SessionTokens(keyFile: keyFile)
         http = MCPHTTPServer(port: port, tokens: tokens, allowLocalHTTP: allowLocalHTTP) { [weak self] name in self?.hub(name) }
     }
