@@ -39,7 +39,7 @@ guards = {
     "Sources/agcod/SocketServer.swift": "getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid()",
     "Sources/AgtCore/KitInstaller.swift": "guard tools.allowExternalPackageInstall",
     "Sources/AgtCore/KitInstaller.swift#team-kit": "guard tools.allowTeamKitInstall",
-    "Sources/AgtLLM/Engine.swift": "job.trigger == \"background\"",
+    "Sources/AgtLLM/Engine.swift": '["manual", "cli", "retry", "export"].contains(job.trigger)',
     "Sources/AgtCore/ClaudeCLI.swift": "guard AgtSecurityPolicy.allowUserInvokedClaudeCLI, userInitiated",
     "Sources/AgtCore/ClaudeCLI.swift#nonessential": "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
     "Sources/AgtCore/ClaudeCLI.swift#updates": 'DISABLE_UPDATES"] = "1"',
