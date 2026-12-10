@@ -281,7 +281,9 @@ public struct SpaceClient: Sendable {
     public let allowTeamNetwork: Bool
     public var timeout: TimeInterval = 15
 
-    public init(server: String, allowTeamNetwork: Bool = AgtSecurityPolicy.allowTeamNetwork) {
+    public init(server: String) { self.init(server: server, allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork) }
+
+    init(server: String, allowTeamNetwork: Bool) {
         self.server = server; self.allowTeamNetwork = allowTeamNetwork
     }
 
