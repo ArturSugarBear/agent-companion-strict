@@ -6,6 +6,11 @@ cd "$ROOT"
 MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
 (( MACOS_MAJOR >= 14 )) || { echo "macOS 14 (Sonoma) or newer is required." >&2; exit 1; }
 command -v swift >/dev/null || { echo "Swift 6 / Xcode Command Line Tools required." >&2; exit 1; }
+xcode-select -p >/dev/null 2>&1 || { echo "Install Xcode Command Line Tools: xcode-select --install" >&2; exit 1; }
+SWIFT_VERSION="$(swift --version 2>&1 | head -n 1)"
+[[ "$SWIFT_VERSION" =~ (Apple\ Swift\ version\ 6|Swift\ version\ 6) ]] || {
+  echo "Swift 6 is required; found: $SWIFT_VERSION" >&2; exit 1;
+}
 command -v claude >/dev/null || [[ -x "$HOME/.local/bin/claude" || -x /opt/homebrew/bin/claude || -x /usr/local/bin/claude ]] || {
   echo "Claude Code CLI not found. Install Claude Code first." >&2; exit 1;
 }
