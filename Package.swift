@@ -12,7 +12,6 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
-        // App updates (EdDSA-signed feed): binary framework, embedded by scripts/build-app.sh.
     ],
     targets: [
         .target(name: "AgtCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
