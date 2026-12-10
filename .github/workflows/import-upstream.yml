@@ -28,6 +28,8 @@ jobs:
           test "$actual" = "$UPSTREAM_COMMIT"
           git -C /tmp/upstream checkout --detach "$actual"
       - name: Import source tree and build inputs
+        env:
+          UPSTREAM_COMMIT: e490d89107db78cd0986337c2d4dc99f6aea63a2
         run: |
           set -euo pipefail
           src=/tmp/upstream
@@ -44,8 +46,6 @@ jobs:
           from pathlib import Path
           p = Path("Tests/AgtCoreTests/OutboundTests.swift")
           lines = p.read_text().splitlines()
-          # Rebuild the synthetic test token at runtime so push protection
-          # does not mistake a fixture for a live credential.
           lines[58] = '            ["sk", "live", String(repeating: "a", count: 24)].joined(separator: "_"),'
           p.write_text("\n".join(lines) + "\n")
           PY
