@@ -16,3 +16,22 @@ Install on macOS 14+ with Swift 6 / Xcode Command Line Tools and Claude Code usi
 scripts/install-strict.sh. This local build is ad-hoc signed, not Developer ID signed
 or notarized. Do not treat it as enterprise-approved until runtime traffic capture,
 IPC review, full test validation and notarization are complete.
+
+
+## Build without hosted CI runners
+
+No GitHub-hosted runner is required. The target Mac is the build and test machine:
+- The installer first runs the static policy gate.
+- It runs the complete Swift test suite with `swift test -c release`.
+- Only after tests pass does it build the daemon, CLI and macOS app in release mode.
+- It verifies the ad-hoc app signature, preserves any previous app installation as a timestamped backup, installs to `~/Applications`, registers the daemon and opens the app.
+
+Run from a clone:
+
+```bash
+bash scripts/install-strict.sh
+```
+
+The installer fetches Swift package dependencies on first use. That bootstrap traffic is separate from runtime behavior: after installation, the Companion's own HTTP clients and integrations are fail-closed by STRICT_LOCAL. The explicitly user-invoked Claude Code CLI remains the documented network exception.
+
+A green local test run is required before calling the build verified. This repository does not currently have a hosted macOS build result; removing the hosted workflow avoids depending on exhausted runner minutes, but does not substitute for running the installer on a Mac.
