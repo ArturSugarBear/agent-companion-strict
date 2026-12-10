@@ -4,7 +4,6 @@ public enum AgtSecurityPolicy {
     public static let allowOutboundHTTP = false
     public static let allowTeamNetwork = false
     public static let allowLocalMCPHTTP = false
-    public static let allowLocalMCPStdio = false
     public static let allowExternalPackageInstall = false
     public static let allowTeamKitInstall = false
     public static let allowBackgroundClaudeCLI = false
