@@ -12,6 +12,10 @@ on:
       - .github/workflows/strict-macos-build.yml
   workflow_dispatch:
 
+concurrency:
+  group: strict-macos-build
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
