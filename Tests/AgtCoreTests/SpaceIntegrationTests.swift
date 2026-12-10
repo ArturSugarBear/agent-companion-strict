@@ -53,7 +53,7 @@ struct SpaceIntegrationTests {
 
     @Test func fullTeamJourney() throws {
         let nina = try login("essai@exemple.fr", name: "Mac de Nina")
-        let team = try SpaceClient(server: url).createTeam(name: "Essai chiffré", token: nina.token).id
+        let team = try SpaceClient(server: url, allowTeamNetwork: true).createTeam(name: "Essai chiffré", token: nina.token).id
         let recovery = try #require(try nina.createRegistry(team, recovery: true))
         var rs = try nina.status(team)
         #expect(rs.epoch == 1 && rs.admin && rs.recovery && rs.readable == [1])
@@ -117,7 +117,7 @@ struct SpaceIntegrationTests {
         #expect(victor2.store.anchor(team: team) == victor.store.anchor(team: team))
 
         // Victor revokes his second Mac; the admin removes it from the registry on its next read (epoch 2).
-        try SpaceClient(server: url).revokeDevice(victor2.deviceID, token: victor.token)
+        try SpaceClient(server: url, allowTeamNetwork: true).revokeDevice(victor2.deviceID, token: victor.token)
         rs = try nina.status(team)
         #expect(rs.removed == [victor2.deviceID] && rs.epoch == 2 && rs.readable == [1, 2])
         #expect(try victor.status(team).readable == [1, 2])
