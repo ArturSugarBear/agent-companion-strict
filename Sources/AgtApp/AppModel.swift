@@ -1,0 +1,706 @@
+import AgtCore
+import AgtLLM
+import AppKit
+import Foundation
+import GRDB
+import SwiftUI
+
+/// Sidebar order, which also gives the ⌘1 to ⌘7 shortcuts (`AppCommands`): ⌘1 to ⌘4 follow the
+/// spec (Sessions, Search, Bus threads, Quotas), the views added later come after.
+enum Pane: String, Hashable, CaseIterable {
+    case sessions, threads = "fils", quotas, performance, rooms = "salles", tools = "outils"
+    var label: String {
+        switch self {
+        case .sessions: L("Sessions"); case .threads: L("Bus threads"); case .rooms: L("Rooms")
+        case .quotas: L("Quotas"); case .performance: L("Performance"); case .tools: L("Tools")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .sessions: "rectangle.stack"; case .threads: "bubble.left.and.bubble.right"
+        case .rooms: "person.3"
+        case .quotas: "gauge.with.dots.needle.33percent"
+        case .performance: "cpu"
+        case .tools: "wrench.and.screwdriver"
+        }
+    }
+    /// Rank in the sidebar, starting at 1: the digit of the ⌘ shortcut.
+    var number: Int { (Pane.allCases.firstIndex(of: self) ?? 0) + 1 }
+    var shortcutKey: KeyEquivalent { KeyEquivalent(Character("\(number)")) }
+    /// "Quotas (⌘4)": the sidebar tooltip makes the shortcut known.
+    var shortcutHelp: String { L(format: "%@ (⌘%lld)", label, number) }
+}
+
+/// Matches: session messages found by the current search (only during a search).
+enum DetailTab: String, Hashable { case card = "fiche", transcript, matches = "correspondances" }
+
+/// List row: a session, or one of its subagents (collapsed under the parent).
+struct ListRow: Identifiable, Hashable {
+    let id: String
+    let session: SessionSummary
+    let subagent: SubagentInfo?
+    var children: [ListRow]?
+    /// Current search: session messages found by their content.
+    var match: SessionMatch? = nil
+    /// Current search: found by its name, its project or its identifier (these rows go first).
+    var byName = true
+
+    var isSubagent: Bool { subagent != nil }
+    var title: String { subagent.map { $0.description ?? $0.type ?? L("Subagent") } ?? session.title }
+    var lastActivity: Int64 { subagent?.lastAt ?? session.lastMessageAt ?? session.startedAt ?? 0 }
+    var messages: Int { subagent?.messageCount ?? session.messageCount }
+    var ram: Int64 { subagent == nil ? (session.rssBytes ?? 0) : 0 }
+    var model: String { subagent?.model ?? session.model ?? "" }
+    var project: String { subagent == nil ? session.projectName : "" }
+}
+
+/// Non-blocking confirmation banner, with undo (P3).
+struct UndoBanner: Equatable {
+    var text: String
+    var sessions: [String]
+}
+
+/// App state: direct reads from the database (read-only), actions through the daemon socket.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var daemonConnected = false
+    @Published var lastDataAt: Date?
+    @Published var status: DaemonStatus?
+    @Published var registration = ""
+    @Published var sessions: [SessionSummary] = []
+    @Published var subagents: [String: [SubagentInfo]] = [:]
+    @Published var profiles: [ProfileRow] = []
+    @Published var pane: Pane = .sessions
+    // Bus (milestone 5)
+    @Published var busInfos: [BusInfo] = []
+    /// Bus auto-replies, session → mode (`BusAutoReply`).
+    @Published var busAutoModes: [String: BusAutoReply.Mode] = [:]
+    /// Session for which the "direct" mode is being confirmed (replies sent without review).
+    @Published var confirmDirectReply: SessionSummary?
+    @Published var busTeamHome = "~/.agent-bus"
+    @Published var busSelected: String?
+    @Published var busThreadSelection: String?
+    @Published var busUnread = 0
+    // Team, "observe" step (TeamViews)
+    @Published var teamEnabled = false
+    @Published var teamDiscreet = Set<String>()
+    // Quotas (milestone 6)
+    @Published var quotaCards: [QuotaCardData] = []
+    /// Quotas colleagues share with this Mac's peer-to-peer teams (`peer.quotas`).
+    @Published var teamQuotas: [TeamQuotaTeam] = []
+    @Published var selection = Set<String>()
+    @Published var detailTab: DetailTab = .card
+    @Published var showInspector = true
+    /// Sheet to the right of the list, collapsible to give the list the full width; kept across launches.
+    @Published var showDetail = UserDefaults.standard.object(forKey: "sessions.showDetail") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showDetail, forKey: "sessions.showDetail") }
+    }
+    @Published var scope: SessionFilter.Scope = .live
+    @Published var pinnedOnly = false
+    @Published var filterText = ""
+    /// Profile whose sessions alone the list shows (search included); nil: all. Read through `scopedProfile`.
+    @Published var profileScope: String?
+    @Published var errorMessage: String?
+    @Published var undo: UndoBanner?
+    @Published var restorePlan: JSONValue?
+    @Published var restoreChecked = Set<String>()
+    @Published var focusFilterToken = 0
+    // Search in the session list (SessionSearch.swift): the text is `filterText`.
+    @Published var searchKind: SearchKind = .everywhere
+    @Published var searchPeriod: SearchPeriod = .all
+    @Published var searchProject = ""
+    @Published var searchIncludeArchived = true
+    @Published var searchLayout: SearchLayout = .sessions
+    @Published var contentMatches: SessionMatches?
+    /// Excerpts view: the messages found, grouped by session (200 at most, like `agco search`).
+    @Published var excerpts: SearchResult?
+    @Published var searchError: String?
+    @Published var searchPending = false
+    /// Model presentation: the last question asked to the model and its answer.
+    @Published var modelResult: NLSearchResult?
+    @Published var modelRunning = false
+    /// Model search in progress, to stop it (`search.cancel`) and ignore its answer once stopped.
+    var modelSearchID: String?
+    /// Question asked to the model (in progress or displayed): any other text in the field is a new search.
+    var modelQuestion: String?
+    var searchTask: Task<Void, Never>?
+    /// Message to reach in the transcript (P2).
+    @Published var transcriptTarget: (session: String, uuid: String)?
+    @Published var confirmDelete: [String]?
+    // Milestone 4: LLM engine, analyses, duplicates.
+    @Published var llmStatus: JSONValue?
+    /// On-demand tasks started from the app and not yet back (key: type + sessions).
+    @Published var busyTasks = Set<String>()
+    @Published var showDuplicates = false
+    /// First-launch setup assistant (`OnboardingSheet`).
+    @Published var showOnboarding = false
+    /// Settings pane to open (value of `SettingsPane`), for code that is not a view: the main window
+    /// opens it through `openSettings`, the only path that works since macOS 14 (`showSettingsWindow:` is ignored).
+    @Published var settingsRequest: String?
+    /// Invitation link opened from a message, waiting to be picked up by Settings › Team.
+    @Published var pendingInvitationLink: String?
+    /// Folders switching account through `/login` (`AccountSwitch`), and the one whose split is open.
+    @Published var accountSwitches: [AccountSwitch] = []
+    @Published var splitTarget: AccountSwitch?
+    /// Rooms: sessions chosen to open one (sheet), room displayed.
+    @Published var roomCandidates: RoomCandidates?
+    @Published var askTarget: AskTarget?
+    /// Session to send to a colleague, and received transfer to resume or save.
+    @Published var sendTarget: SendTarget?
+    @Published var receiveTarget: SendRef?
+    @Published var roomSelection: String?
+    /// Sessions to look for duplicates in; empty: recent sessions.
+    @Published var duplicatesScope: [String] = []
+    @Published var mergeStep: String?
+    @Published var shownAnalysis: AnalysisInfo?
+    @Published var exportTarget: ExportTarget?
+
+    let paths = AgtPaths()
+    let client: AgtEventClient
+    var db: DatabaseQueue?
+    private var reloadTask: Task<Void, Never>?
+    private var pendingReload = false
+
+    init() {
+        try? FileManager.default.createDirectory(at: paths.logsDir, withIntermediateDirectories: true)
+        AgtLog.shared.open(paths.logsDir.appendingPathComponent("app.log"))
+        client = AgtEventClient(paths: paths)
+        // A snapshot instance does not touch launchd: launched from build/, it would attach the daemon to itself.
+        let (mode, msg) = SceneSnapshots.active ? (DaemonManager.Mode.none, "capture") : DaemonManager.ensureRegistered()
+        registration = mode.label + (msg.map { " — \($0)" } ?? "")
+        Self.refreshShellFunction()
+        client.onConnectionChange = { [weak self] ok in
+            Task { @MainActor in
+                guard let self else { return }
+                self.daemonConnected = ok
+                if ok { self.refreshStatus(); self.reload(); self.checkRestore(); self.refreshLLMStatus(); self.refreshBus(); self.refreshQuotas(); self.refreshUpdater() }
+                else { self.startDaemonIfStillDown() }
+            }
+        }
+        startDaemonIfStillDown()
+        client.onEvent = { [weak self] e in
+            Task { @MainActor in self?.handle(e) }
+        }
+        client.start()
+        reload()
+    }
+
+    /// A daemon still unreachable 15 s later is started again if it is stopped: launchd leaves down a daemon that
+    /// exited cleanly (a plain `kill`), and the colleague's natural remedy, relaunching the app, must work.
+    private func startDaemonIfStillDown() {
+        guard !SceneSnapshots.active else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !self.daemonConnected else { return }
+            AgtLog.shared.info("daemon unreachable for 15 s: kickstart")
+            await Task.detached { DaemonManager.startIfStopped() }.value
+        }
+    }
+
+    // MARK: Reads
+
+    func openDB() -> DatabaseQueue? {
+        if let db { return db }
+        guard FileManager.default.fileExists(atPath: paths.database.path) else { return nil }
+        db = try? AgtDatabase.openReader(paths: paths)
+        return db
+    }
+
+    /// Rereads the list; coalesces close requests (events arrive in batches of 250 ms).
+    func reload() {
+        if reloadTask != nil { pendingReload = true; return }
+        guard let db = openDB() else { return }
+        reloadTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let r = try? await db.read { db -> ([SessionSummary], [String: [SubagentInfo]], [ProfileRow], [AccountSwitch]) in
+                var f = SessionFilter(); f.scope = .all
+                // `profile_accounts` is missing until the daemon has migrated the database (schema 9).
+                return (try Queries.sessions(db, filter: f), try Queries.subagentsBySession(db), try Queries.profiles(db),
+                        (try? AccountSwitch.detect(db)) ?? [])
+            }
+            await MainActor.run {
+                guard let self else { return }
+                if let r { self.sessions = r.0; self.subagents = r.1; self.profiles = r.2; self.accountSwitches = r.3; self.lastDataAt = Date() }
+                self.reloadTask = nil
+                if self.pendingReload { self.pendingReload = false; self.reload() }
+            }
+        }
+    }
+
+    func handle(_ e: AgtEvent) {
+        switch e.event {
+        case "db.changed":
+            reload()
+            if e.tables?.contains("profiles") == true || e.tables?.contains("sessions") == true { refreshStatus() }
+            if e.tables?.contains("settings") == true || e.tables?.contains("profiles") == true { refreshLLMStatus() }
+            if e.tables?.contains("bus_threads") == true || e.tables?.contains("settings") == true { refreshBus() }
+            if e.tables?.contains("quota_readings") == true || e.tables?.contains("profiles") == true { refreshQuotas() }
+            if e.tables?.contains("team_quotas") == true || e.tables?.contains("settings") == true { refreshTeamQuotas() }
+            if e.tables?.contains("sessions") == true || e.tables?.contains("live_processes") == true { refreshIdleCandidates(throttled: true) }
+        case "notify":
+            Notifier.shared.post(e.data)
+        case "task.progress":
+            if e.data?["kind"]?.stringValue == "merge" { mergeStep = e.data?["step"]?.stringValue }
+            else { reload() }
+        default: break
+        }
+    }
+
+    func refreshStatus() {
+        Task {
+            if let v = try? await client.call("daemon.status"), let st = try? v.decode(DaemonStatus.self) {
+                self.status = st
+                refreshDaemonIfOutdated(st)
+            }
+        }
+    }
+
+    /// The update feed comes from the team space server (`AppUpdater`).
+    func refreshUpdater() {
+        Task {
+            guard let raw = try? await client.call("space.status") else { return }
+            let spaces = (try? raw["spaces"]?.decode([SpaceStatus].self)) ?? []
+            AppUpdater.shared.use(servers: spaces.map(\.server))
+        }
+    }
+
+    private var daemonRefreshed = false
+
+    /// After an update (Sparkle, or the app replaced by hand), the daemon still runs on the bundle's old binary:
+    /// the app re-registers it, like `build-app.sh` after an install. Once per launch, and only if the daemon
+    /// comes from this same bundle and has an older build. A copy launched from elsewhere (`build/`) does not take
+    /// the daemon over; a daemon older than automatic updates reports neither its bundle nor its build.
+    private func refreshDaemonIfOutdated(_ st: DaemonStatus) {
+        guard !daemonRefreshed, !SceneSnapshots.active, DaemonManager.bundledDaemon != nil, !DaemonManager.bundleIsStale,
+              let appBuild = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap({ Int($0) })
+        else { return }
+        if let bundle = st.daemon_bundle,
+           URL(fileURLWithPath: bundle).normalizedPath != Bundle.main.bundleURL.normalizedPath { return }
+        let daemonBuild = st.daemon_build.flatMap { Int($0) } ?? 0
+        guard daemonBuild < appBuild else { return }
+        daemonRefreshed = true
+        AgtLog.shared.info("démon en build \(st.daemon_build ?? "inconnu"), app en build \(appBuild) : réenregistrement")
+        Task.detached { _ = DaemonManager.reregister() }
+    }
+
+    /// The shell's claude function, installed by an earlier version, is rewritten in place at launch: an update
+    /// reaches the terminals of those who installed it, from their next shell. Only from a real bundle, never in a
+    /// snapshot or a trial instance; the block keeps the agco it calls while that one is still there
+    /// (`ShellHook.refresh`).
+    private static func refreshShellFunction() {
+        guard !SceneSnapshots.active, ProcessInfo.processInfo.environment["AGT_SUPPORT_DIR"] == nil, !DaemonManager.bundleIsStale,
+              FileManager.default.isExecutableFile(atPath: AgcoLink.helper) else { return }
+        let rc = ShellHook.rcFile(home: NSHomeDirectory())
+        do {
+            if try ShellHook.refresh(rc: rc, agco: AgcoLink.helper) { AgtLog.shared.info("claude function updated in \(rc)") }
+        } catch {
+            AgtLog.shared.info("claude function not updated in \(rc): \(error)")
+        }
+    }
+
+    var enabledProfiles: [ProfileRow] { profiles.filter(\.enabled) }
+    var multiProfile: Bool { enabledProfiles.count > 1 }
+
+    /// List rows according to the state filter, the pin, the profiles and the text.
+    var rows: [ListRow] {
+        // Typed text: search across all sessions, whatever the state or the pin (P1: Return wakes up
+        // a sleeping one, opens the sheet of an archived one).
+        if isSearching { return searchRows }
+        return sessions.filter { s in
+            switch scope {
+            case .live: if !s.state.isLive { return false }
+            case .asleep: if s.state != .asleep { return false }
+            case .archived: if s.state != .stopped && s.state != .archived { return false }
+            case .all: break
+            }
+            if pinnedOnly && !s.pinned { return false }
+            return profileVisible(s)
+        }.map { listRow($0) }
+    }
+
+    /// Scope in effect: the chosen one, as long as its profile is still active and there are several. A profile
+    /// disabled while it was chosen must not leave an empty list with no way out.
+    var scopedProfile: String? {
+        guard multiProfile, let p = profileScope, enabledProfiles.contains(where: { $0.displayLabel == p }) else { return nil }
+        return p
+    }
+
+    func profileVisible(_ s: SessionSummary) -> Bool {
+        guard let p = scopedProfile else { return true }
+        return s.profiles.isEmpty || s.profiles.contains(p)
+    }
+
+    func listRow(_ s: SessionSummary, match: SessionMatch? = nil, byName: Bool = true) -> ListRow {
+        let subs = (subagents[s.id] ?? []).map { ListRow(id: "\(s.id)/\($0.id)", session: s, subagent: $0, children: nil, match: match, byName: byName) }
+        return ListRow(id: s.id, session: s, subagent: nil, children: subs.isEmpty ? nil : subs, match: match, byName: byName)
+    }
+
+    func count(_ scope: SessionFilter.Scope) -> Int {
+        sessions.filter { s in
+            switch scope {
+            case .live: return s.state.isLive
+            case .asleep: return s.state == .asleep
+            case .archived: return s.state == .stopped || s.state == .archived
+            case .all: return true
+            }
+        }.count
+    }
+
+    /// Selected sessions (a subagent row stands for its parent session).
+    var selectedSessions: [SessionSummary] {
+        let ids = Set(selection.map { String($0.split(separator: "/").first ?? "") })
+        return sessions.filter { ids.contains($0.id) }
+    }
+
+    func session(_ id: String) -> SessionSummary? { sessions.first { $0.id == id } }
+
+    /// Memory of live sessions, subprocesses included.
+    var liveMemory: Int64 { sessions.filter { $0.state.isLive }.reduce(0) { $0 + ($1.rssBytes ?? 0) } }
+
+    /// Live sessions blocked on the user (permission, question), longest wait first:
+    /// what needs an action comes before everything else (list banner, badge, menu bar).
+    var waitingSessions: [SessionSummary] {
+        sessions.filter { $0.state.isLive && $0.isWaiting }
+            .sorted { ($0.statusSince ?? .max) < ($1.statusSince ?? .max) }
+    }
+
+    /// Session › Next Waiting Session (⇧⌘J): the oldest first, then the next one on each call, in a
+    /// loop. Shows its sheet in the Sessions view, on a list that contains it.
+    func selectNextWaiting() {
+        let w = waitingSessions
+        guard !w.isEmpty else { return }
+        let current = selection.first.flatMap { id in w.firstIndex { $0.id == id } }
+        let next = current.map { w[($0 + 1) % w.count] } ?? w[0]
+        pane = .sessions
+        if scope == .asleep || scope == .archived { scope = .live }
+        selection = [next.id]
+        detailTab = .card
+    }
+
+    // MARK: Actions (daemon socket)
+
+    /// Action call. The daemon returns the AppleScript when it lacks the terminal permission: the app runs it.
+    @discardableResult
+    /// `onRefused` receives every failure (daemon unreachable, daemon refusal, transport error) so the caller
+    /// shows it next to its action. Without it, the failure goes to the main window's alert: from
+    /// Settings, it opened behind, out of sight.
+    func act(_ method: String, _ params: [String: JSONValue], onRefused: ((String) -> Void)? = nil) async -> JSONValue? {
+        let fail: (String) -> Void = { m in if let onRefused { onRefused(m) } else { self.errorMessage = m } }
+        // Snapshot mode: the app runs in front of the real daemon, and a Return key typed elsewhere while it had
+        // focus triggered "Aller à l'onglet" (seen on 2026-11-24). No action leaves a snapshot.
+        guard !SceneSnapshots.active else { AgtLog.shared.info("capture : action \(method) ignorée"); return nil }
+        guard daemonConnected else { fail(L("The daemon is not responding: action not possible.")); return nil }
+        var p = params
+        p["local_ok"] = true
+        do {
+            AgtLog.shared.info("action \(method)")
+            let r = try await client.call(method, .object(p))
+            var scripts: [String] = []
+            if let s = r["applescript"]?.stringValue { scripts.append(s) }
+            scripts += r["applescripts"]?.stringArray ?? []
+            scripts += r["handoffs"]?.stringArray ?? []
+            for s in scripts { LocalScript.run(s) }
+            if ["sessions.open", "sessions.wake", "send.resume"].contains(method), r["ok"]?.boolValue != false { Self.bringTerminalForward(r["terminal_bundle"]?.stringValue) }
+            return r
+        } catch AgtClient.Failure.remote(let e) {
+            AgtLog.shared.info("refus du démon pour \(method)")
+            fail(e.message)
+        } catch {
+            fail("\(error)")
+        }
+        return nil
+    }
+
+    /// macOS 14 often ignores the `activate` of an AppleScript run by a background process (the daemon):
+    /// the app, in the foreground, yields activation to the terminal (iTerm or Terminal).
+    static func bringTerminalForward(_ bundleID: String?) {
+        guard let term = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID ?? "com.googlecode.iterm2").first,
+              let url = term.bundleURL else { return }
+        NSApp.yieldActivation(to: term)
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, err in
+            if let err { AgtLog.shared.error("activation du terminal : \(err.localizedDescription)") }
+        }
+    }
+
+    /// Primary action of a row (P1): go to the tab, wake up, or open the sheet of an archived one.
+    func primaryAction(_ ids: Set<String>) {
+        guard let first = ids.first.map({ String($0.split(separator: "/").first ?? "") }), let s = session(first) else { return }
+        switch s.state {
+        case .live, .inactive: open(s)
+        case .asleep: Task { await act("sessions.wake", ["id": .string(s.id), "ask": true]) }
+        case .stopped: open(s)
+        case .archived: selection = [s.id]; detailTab = .card
+        }
+    }
+
+    func open(_ s: SessionSummary) {
+        Task { await act("sessions.open", ["id": .string(s.id), "ask": true], onRefused: { self.openFailure = OpenFailure(session: s, message: $0) }) }
+    }
+
+    /// P1, error case: the tab is unreachable. The sheet then offers to resume or the command.
+    struct OpenFailure: Identifiable {
+        var id: String { session.id }
+        let session: SessionSummary
+        let message: String
+    }
+    @Published var openFailure: OpenFailure?
+
+    func wake(_ list: [SessionSummary]) {
+        Task { for s in list where s.state == .asleep { await act("sessions.wake", ["id": .string(s.id), "ask": true]) } }
+    }
+
+    func sleep(_ list: [SessionSummary]) {
+        let live = list.filter { $0.state.isLive }
+        let pinned = live.filter(\.pinned)
+        let targets = live.filter { !$0.pinned }
+        guard !targets.isEmpty else {
+            errorMessage = pinned.isEmpty ? L("No live session in the selection.") : L("Pinned sessions: never put to sleep.")
+            return
+        }
+        Task {
+            guard let r = await act("sessions.sleep", ["ids": .array(targets.map { .string($0.id) })]) else { return }
+            let slept = r["slept"]?.stringArray ?? []
+            let freed = r["freed_bytes"]?.intValue ?? 0
+            // One sentence per count: French agreement does not translate into a suffix.
+            var text = slept.count == 1 ? L(format: "1 session put to sleep, %@ freed", Format.bytes(freed))
+                : L(format: "%lld sessions put to sleep, %@ freed", slept.count, Format.bytes(freed))
+            if !pinned.isEmpty {
+                text += " · " + (pinned.count == 1 ? L("1 pinned left awake") : L(format: "%lld pinned left awake", pinned.count))
+            }
+            let skipped = r["skipped"]?.arrayValue ?? []
+            if !skipped.isEmpty {
+                let reason = skipped.first?["reason"]?.stringValue ?? ""
+                text += " · " + (skipped.count == 1 ? L(format: "1 skipped (%@)", reason) : L(format: "%lld skipped (%@)", skipped.count, reason))
+            }
+            undo = UndoBanner(text: text, sessions: slept)
+        }
+    }
+
+    /// "Endormir les inactives (N)": same computation as `--idle-over` (hibernation threshold, no floor of recent ones).
+    @Published var idleCandidates: [String] = []
+    /// Candidates still alive: a session put to sleep between two computations no longer counts, without waiting for the next.
+    var liveIdleCandidates: [String] {
+        let live = Set(sessions.filter { $0.state.isLive }.map(\.id))
+        return idleCandidates.filter { live.contains($0) }
+    }
+    private var idleCandidatesAt: Date?
+    /// The computation rereads the transcripts (scheduled wake-ups): a few seconds on the daemon side. On a database
+    /// change, at most once a minute; when the Sessions view opens, always.
+    func refreshIdleCandidates(throttled: Bool = false) {
+        if throttled, let at = idleCandidatesAt, Date().timeIntervalSince(at) < 60 { return }
+        idleCandidatesAt = Date()
+        Task {
+            guard daemonConnected, let r = try? await client.call("hibernation.preview", ["keep_recent": 0]) else { return }
+            idleCandidates = (r["candidates"]?.arrayValue ?? []).filter { $0["reason"]?.stringValue == nil }
+                .compactMap { $0["session_id"]?.stringValue }
+        }
+    }
+
+    func sleepIdle() {
+        let list = sessions.filter { liveIdleCandidates.contains($0.id) }
+        sleep(list)
+        idleCandidates = []
+    }
+
+    func undoSleep() {
+        guard let u = undo else { return }
+        undo = nil
+        Task { for id in u.sessions { await act("sessions.wake", ["id": .string(id), "ask": true]) } }
+    }
+
+    func setPinned(_ list: [SessionSummary], _ on: Bool) {
+        Task { await act("sessions.keep", ["ids": .array(list.map { .string($0.id) }), "on": .bool(on)]) }
+    }
+
+    func copyResumeCommand(_ s: SessionSummary) {
+        Task {
+            guard let r = await act("sessions.resume_command", ["id": .string(s.id)]), let c = r["command"]?.stringValue else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(c, forType: .string)
+            undo = UndoBanner(text: L("Resume command copied"), sessions: [])
+        }
+    }
+
+    /// Banner text for a `sessions.move` result: `action` is the daemon's code (`copie`, `fusion`, `rattrapage`, `identique`).
+    static func moveLabel(_ action: String, _ dest: String) -> String {
+        switch action {
+        case "fusion": L(format: "Merged into %@", dest)
+        case "rattrapage": L(format: "Caught up to %@", dest)
+        case "identique": L(format: "Already up to date in %@", dest)
+        default: L(format: "Copied to %@", dest)
+        }
+    }
+
+    func move(_ list: [SessionSummary], to profile: ProfileRow) {
+        Task {
+            for s in list {
+                if let r = await act("sessions.move", ["id": .string(s.id), "to": .string(profile.configDir)]) {
+                    undo = UndoBanner(text: Self.moveLabel(r["action"]?.stringValue ?? "copie", profile.displayLabel), sessions: [])
+                }
+            }
+        }
+    }
+
+    func delete(_ ids: [String]) {
+        Task {
+            for id in ids { await act("sessions.delete", ["id": .string(id), "confirm": true]) }
+            selection.subtract(ids)
+        }
+    }
+
+    func revealTranscript(_ s: SessionSummary) {
+        Task {
+            guard let db = openDB(), let d = try? await db.read({ try Queries.detail($0, id: s.id) }),
+                  let c = d.copies.first(where: { !$0.isSubagent && $0.state != "gone" }) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: c.path)])
+        }
+    }
+
+    func restartDaemon() {
+        guard !SceneSnapshots.active else { return }
+        DaemonManager.restart()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            if self?.daemonConnected == false { _ = DaemonManager.reregister() }
+        }
+    }
+
+    // MARK: Restore (P5)
+
+    var restoreDismissedBoot: Int {
+        get { UserDefaults.standard.integer(forKey: "restoreDismissedBoot") }
+        set { UserDefaults.standard.set(newValue, forKey: "restoreDismissedBoot") }
+    }
+
+    func checkRestore() {
+        Task {
+            guard let r = try? await client.call("sessions.restore", ["dry_run": true]) else { restorePlan = nil; return }
+            let opened = r["opened"]?.stringArray ?? []
+            guard !opened.isEmpty, restoreDismissedBoot != currentBoot else { restorePlan = nil; return }
+            restorePlan = r
+            restoreChecked = Set(opened)
+        }
+    }
+
+    var currentBoot: Int {
+        var tv = timeval(); var size = MemoryLayout<timeval>.size
+        sysctlbyname("kern.boottime", &tv, &size, nil, 0)
+        return Int(tv.tv_sec) / 60
+    }
+
+    func restore(typeOnly: Bool) {
+        let only = Array(restoreChecked)
+        restorePlan = nil
+        restoreDismissedBoot = currentBoot
+        Task {
+            if let r = await act("sessions.restore", ["type_only": .bool(typeOnly), "only": .array(only.map { .string($0) })]) {
+                undo = UndoBanner(text: L(format: "%lld sessions restored", (r["opened"]?.stringArray ?? []).count), sessions: [])
+            }
+        }
+    }
+
+    func dismissRestore() {
+        restorePlan = nil
+        restoreDismissedBoot = currentBoot
+    }
+}
+
+/// Local execution of an AppleScript returned by the daemon (the app then asks for its own permission).
+enum LocalScript {
+    static func run(_ source: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var err: NSDictionary?
+            NSAppleScript(source: source)?.executeAndReturnError(&err)
+            if let err { AgtLog.shared.error("AppleScript de l'app : \(err[NSAppleScript.errorMessage] ?? err)") }
+        }
+    }
+}
+
+enum Format {
+    static func tokens(_ n: Int64) -> String {
+        let one = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1)).locale(locale)
+        if n >= 1_000_000_000 { return (Double(n) / 1e9).formatted(one) + L(" B") }
+        if n >= 1_000_000 { return (Double(n) / 1e6).formatted(one) + " M" }
+        return n >= 1000 ? String(format: "%.0f k", Double(n) / 1e3) : "\(n)"
+    }
+
+    /// "1 234 $", "12,40 $": no cents above $100. `digits` forces the precision (costs of
+    /// a few thousandths of a dollar for an LLM task).
+    static func dollars(_ v: Double, digits: Int? = nil) -> String {
+        let n = v.formatted(.number.precision(.fractionLength(digits ?? (v >= 100 ? 0 : 2))).locale(locale))
+        return Lang.rendered == "en" ? "$" + n : n + "\u{202F}$"
+    }
+
+    /// Short name of a model: without the provider prefix or the version date
+    /// ("deepseek/deepseek-v4-flash-0731" → "deepseek-v4-flash").
+    static func modelName(_ id: String) -> String {
+        let last = id.split(separator: "/").last.map(String.init) ?? id
+        return last.replacingOccurrences(of: #"-\d{4,8}$"#, with: "", options: .regularExpression)
+    }
+
+    /// "~/Perso/agent-companion": the home folder abbreviated, as in the terminal. The whole path then fits
+    /// in the sheet instead of being cut at the start.
+    static func path(_ p: String?) -> String {
+        guard let p, !p.isEmpty else { return "—" }
+        let home = NSHomeDirectory()
+        if p == home { return "~" }
+        return p.hasPrefix(home + "/") ? "~" + p.dropFirst(home.count) : p
+    }
+
+    /// "14 Go", "850 Mo": no decimal, for a badge.
+    static func compactBytes(_ b: Int64) -> String {
+        let g = Double(b) / 1_073_741_824
+        return g >= 1 ? L(format: "%lld GB", Int(g.rounded())) : L(format: "%lld MB", Int((g * 1024).rounded()))
+    }
+
+    static func bytes(_ b: Int64?) -> String {
+        guard let b, b > 0 else { return "—" }
+        return b.formatted(.byteCount(style: .memory).locale(locale))
+    }
+
+    static func ago(_ ms: Int64?) -> String {
+        guard let ms, ms > 0 else { return "—" }
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000)
+        let s = -d.timeIntervalSinceNow
+        if s < 60 { return L("just now") }
+        if s < 3600 { return L(format: "%lld min ago", Int(s / 60)) }
+        if Calendar.current.isDateInToday(d) { return d.formatted(time) }
+        if Calendar.current.isDateInYesterday(d) { return L(format: "yesterday %@", d.formatted(time)) }
+        if s < 7 * 86400 { return d.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale)) }
+        return thisYear(d) ? d.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+                           : d.formatted(.dateTime.day().month(.abbreviated).year().locale(locale))
+    }
+
+    /// Date and time; the year only if it is not the current year ("9 nov. à 14:51").
+    /// Day alone ("26 nov.", the year if it is not the current one).
+    static func day(_ ms: Int64) -> String {
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000)
+        return thisYear(d) ? d.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+                           : d.formatted(.dateTime.day().month(.abbreviated).year().locale(locale))
+    }
+
+    static func date(_ ms: Int64?) -> String {
+        guard let ms else { return "—" }
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000)
+        return thisYear(d) ? d.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(locale))
+                           : d.formatted(.dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))
+    }
+
+    static func thisYear(_ d: Date) -> Bool { Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) }
+
+    static func duration(from a: Int64?, to b: Int64?) -> String {
+        guard let a, let b, b > a else { return "—" }
+        let s = Double(b - a) / 1000
+        if s < 3600 { return L(format: "%lld min", Int(s / 60)) }
+        let one = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1)).locale(locale)
+        if s < 86400 { return (s / 3600).formatted(one) + " h" }
+        return (s / 86400).formatted(one) + L(" d")
+    }
+
+    static func number(_ n: Int64) -> String { n.formatted(.number.locale(locale)) }
+
+    /// Numbers and dates in the interface language (`Lang`), not in the system region: an
+    /// interface in French keeps "12,40" even on a Mac set to English.
+    static let locale = Lang.locale
+    static let time = Date.FormatStyle.dateTime.hour().minute().locale(locale)
+}
