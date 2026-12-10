@@ -21,6 +21,7 @@ public final class BusService: @unchecked Sendable {
 
     let db: DatabasePool
     let supportDir: URL
+    let allowTeamNetwork: Bool
     public let natsPath: String
     public let natsServerPath: String
     /// Root of team buses (`AGENT_BUS_HOME`, `~/.agent-bus` by default).
@@ -87,9 +88,15 @@ public final class BusService: @unchecked Sendable {
         }
     }
 
-    public init(db: DatabasePool, supportDir: URL, helpersDir: URL?, teamHome: URL? = nil) {
+    public convenience init(db: DatabasePool, supportDir: URL, helpersDir: URL?, teamHome: URL? = nil) {
+        self.init(db: db, supportDir: supportDir, helpersDir: helpersDir, teamHome: teamHome,
+                  allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork)
+    }
+
+    init(db: DatabasePool, supportDir: URL, helpersDir: URL?, teamHome: URL? = nil, allowTeamNetwork: Bool) {
         self.db = db
         self.supportDir = supportDir
+        self.allowTeamNetwork = allowTeamNetwork
         let env = ProcessInfo.processInfo.environment
         func helper(_ n: String, systemFirst: Bool = false) -> String {
             let system = ["/opt/homebrew/bin/\(n)", "/usr/local/bin/\(n)"].first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -173,7 +180,7 @@ public final class BusService: @unchecked Sendable {
     // MARK: Cycle
 
     public func start() {
-        guard AgtSecurityPolicy.allowTeamNetwork else { return }
+        guard allowTeamNetwork else { return }
         q.async { self.reconcile() }
         let t = DispatchSource.makeTimerSource(queue: q)
         t.schedule(deadline: .now() + 30, repeating: 30)
@@ -195,7 +202,7 @@ public final class BusService: @unchecked Sendable {
     public func refresh() { q.async { self.reconcile() } }
 
     private func reconcile() {
-        guard AgtSecurityPolicy.allowTeamNetwork else {
+        guard allowTeamNetwork else {
             for reader in readers.values { reader.stop() }
             readers.removeAll()
             stopLocalServer()
@@ -411,6 +418,7 @@ public final class BusService: @unchecked Sendable {
     /// acknowledges it to the node: it will not get any better).
     @discardableResult
     public func receivePeer(bus name: String, message: PeerBusMessage, receivedAt: Int64 = nowMs()) -> Bool {
+        guard allowTeamNetwork else { return false }
         // Called from the node's pump, or while sending from a follow-up already running on the bus queue (room,
         // reply): never wait for the queue from within it.
         onQueue {
@@ -589,6 +597,7 @@ public final class BusService: @unchecked Sendable {
     /// Without a script, the local bus publishes itself in the same format (4000-character rule included).
     public func send(bus name: String, to: String, text: String, scope: String?, thread: String?, file: String?,
                      session: (id: String, cwd: String)?) throws -> SendResult {
+        guard allowTeamNetwork else { throw AgtError.refused("Team bus disabled by STRICT_LOCAL") }
         let c = try config(name)
         if file == nil { noteHint(c.name, to: to, session: session, thread: thread) }
         let text = file == nil ? BusThreads.citingThread(text, thread: thread, to: to, sessionTag: session.map { String($0.id.prefix(8)) }) : text
