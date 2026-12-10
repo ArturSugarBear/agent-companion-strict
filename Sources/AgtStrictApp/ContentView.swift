@@ -1,4 +1,5 @@
 import SwiftUI
+import AgtStrictCore
 
 struct ContentView: View {
     @StateObject private var store = SessionStore()
