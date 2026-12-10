@@ -16,8 +16,12 @@ public final class MCPBridge: @unchecked Sendable {
     public static let keyFileName = "mcp-bridge.key"
 
     /// `keyFile`: key that signs the session ids, kept from one daemon launch to the next.
-    public init(port: UInt16, keyFile: URL, path: String = MCPSpecReader.defaultPath(), tuning: MCPTuning = MCPTuning(),
-                allowLocalHTTP: Bool = AgtSecurityPolicy.allowLocalMCPHTTP) throws {
+    public convenience init(port: UInt16, keyFile: URL, path: String = MCPSpecReader.defaultPath(), tuning: MCPTuning = MCPTuning()) throws {
+        try self.init(port: port, keyFile: keyFile, path: path, tuning: tuning, allowLocalHTTP: AgtSecurityPolicy.allowLocalMCPHTTP)
+    }
+
+    init(port: UInt16, keyFile: URL, path: String = MCPSpecReader.defaultPath(), tuning: MCPTuning = MCPTuning(),
+         allowLocalHTTP: Bool) throws {
         self.path = path
         self.tuning = tuning
         let tokens = try SessionTokens(keyFile: keyFile)
