@@ -112,6 +112,12 @@ public final class SpaceTeamClient {
     let http: SpaceClient
 
     public init(server: String, token: String, accountID: String, email: String, deviceID: String, keys: DeviceKeys, store: SpaceLocalStore) {
+        self.init(server: server, token: token, accountID: accountID, email: email, deviceID: deviceID,
+                  keys: keys, store: store, allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork)
+    }
+
+    init(server: String, token: String, accountID: String, email: String, deviceID: String,
+         keys: DeviceKeys, store: SpaceLocalStore, allowTeamNetwork: Bool) {
         self.server = server; self.token = token; self.accountID = accountID; self.deviceID = deviceID
         self.email = SpaceCode.normalizedEmail(email) ?? email
         self.keys = keys; self.store = store; http = SpaceClient(server: server, allowTeamNetwork: allowTeamNetwork)
