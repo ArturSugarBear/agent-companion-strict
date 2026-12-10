@@ -1,4 +1,5 @@
 import SwiftUI
+import AgtStrictCore
 
 struct SessionDetailView: View {
     let session: SessionSummary
