@@ -34,6 +34,7 @@ guards = {
     "Sources/agcod/SocketServer.swift": "getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid()",
     "Sources/AgtMCPBridge/StdioChild.swift": "guard AgtSecurityPolicy.allowLocalMCPStdio",
     "Sources/AgtCore/KitInstaller.swift": "guard AgtSecurityPolicy.allowExternalPackageInstall",
+    "Sources/AgtCore/KitInstaller.swift": "guard AgtSecurityPolicy.allowTeamKitInstall",
     "Sources/AgtLLM/Engine.swift": "job.trigger == \"background\"",
 }
 for path, needle in guards.items():
@@ -56,10 +57,10 @@ import re
 for source in (ROOT / "Sources").rglob("*.swift"):
     content = source.read_text(encoding="utf-8")
     # Strip line comments before checking API tokens to avoid matching documentation.
-    code = "\\n".join(line.split("//", 1)[0] for line in content.splitlines())
-    if re.search(r"\\bURLSession\\s*[.(]|\\bURLRequest\\s*\\(", code):
+    code = "\n".join(line.split("//", 1)[0] for line in content.splitlines())
+    if re.search(r"\bURLSession\s*[.(]|\bURLRequest\s*\(", code):
         failures.append(f"direct URLSession networking is not allowed: {source.relative_to(ROOT)}")
-    if re.search(r"\\bNW(Connection|Listener|Browser)\\b", code):
+    if re.search(r"\bNW(Connection|Listener|Browser)\b", code):
         failures.append(f"Network.framework socket use is not allowed: {source.relative_to(ROOT)}")
 
 # No hosted workflow may consume runner minutes or re-import upstream over the strict patch.
