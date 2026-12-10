@@ -23,7 +23,13 @@ permissions:
   contents: read
 
 jobs:
+  strict-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
   macos-build:
+    needs: strict-policy
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
