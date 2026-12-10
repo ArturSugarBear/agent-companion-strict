@@ -25,6 +25,25 @@ final class SessionCatalogTests: XCTestCase {
     }
 
 
+
+    func testDoesNotFollowSymlinkedProfileRoot() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let outside = home.appendingPathComponent("outside", isDirectory: true)
+        let projects = outside.appendingPathComponent("projects/project-a", isDirectory: true)
+        try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let transcript = projects.appendingPathComponent("123e4567-e89b-12d3-a456-426614174000.jsonl")
+        let line = #"{"type":"user","uuid":"u-1","message":{"role":"user","content":"must not be followed"}}"#
+        try (line + "\\n").write(to: transcript, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: home.appendingPathComponent(".claude", isDirectory: true),
+            withDestinationURL: outside
+        )
+
+        XCTAssertTrue(SessionCatalog.scan(homeDirectory: home).isEmpty)
+    }
+
     func testDoesNotFollowSymlinkedProjectsRoot() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let config = home.appendingPathComponent(".claude", isDirectory: true)
