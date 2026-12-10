@@ -8,7 +8,10 @@ public enum SessionCatalog {
 
     /// Read-only discovery of Claude Code transcript files. No settings, credentials,
     /// hooks, databases or other files are written or modified.
-    public static func scan(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> [SessionSummary] {
+    public static func scan(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        previous: [String: SessionSummary] = [:]
+    ) -> [SessionSummary] {
         let fm = FileManager.default
         let homeNames = (try? fm.contentsOfDirectory(atPath: homeDirectory.path)) ?? []
         let profileNames = homeNames.filter { $0 == ".claude" || $0.hasPrefix(".claude-") }.sorted()
@@ -43,12 +46,22 @@ public enum SessionCatalog {
                     continue
                 }
 
+                let currentSize = Int64(values.fileSize ?? 0)
+                let currentProfile = String(profileName.dropFirst())
+                if let cached = previous[fileURL.path],
+                   cached.modifiedAt == modified,
+                   cached.fileSize == currentSize,
+                   cached.profileName == currentProfile {
+                    results.append(cached)
+                    continue
+                }
+
                 do {
                     if let summary = try TranscriptReader.summary(
                         at: fileURL,
-                        profileName: String(profileName.dropFirst()),
+                        profileName: currentProfile,
                         modifiedAt: modified,
-                        fileSize: Int64(values.fileSize ?? 0)
+                        fileSize: currentSize
                     ) {
                         results.append(summary)
                     }
