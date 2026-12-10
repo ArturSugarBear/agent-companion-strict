@@ -5,7 +5,7 @@ import Testing
 /// Team journey against a real space server (compose from `deploy/`, `MAIL=journal`). Runs only with
 /// `AGCO_ESPACE_ESSAI=<compose project>`; sign-in codes are read from the `comptes` service log.
 /// Several Macs are simulated with software keys and local in-memory stores.
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["AGCO_ESPACE_ESSAI"] != nil))
+@Suite(.serialized, .enabled(if: AgtSecurityPolicy.allowTeamNetwork && ProcessInfo.processInfo.environment["AGCO_ESPACE_ESSAI"] != nil))
 struct SpaceIntegrationTests {
     let project = ProcessInfo.processInfo.environment["AGCO_ESPACE_ESSAI"] ?? ""
     let url = ProcessInfo.processInfo.environment["AGCO_ESPACE_URL"] ?? "http://127.0.0.1:8090"
