@@ -10,7 +10,12 @@ providers are blocked by the shared HTTP transport.
 
 Explicit exception: a user-triggered Claude Code CLI operation may launch the
 installed claude binary. Claude Code uses its own authenticated configuration and
-may connect to Anthropic. The Companion does not read or forward its OAuth token.
+may connect to Anthropic for the requested model response. The Companion does not
+read or forward its OAuth token. The subprocess disables nonessential traffic,
+telemetry, error reporting, all updates, official marketplace auto-install and
+claude.ai MCP server fetching; it also starts with no user/project setting sources,
+no MCP configuration and no built-in tools. Some Claude Code features that require
+feature-flag fetching are therefore unavailable.
 
 Install on macOS 14+ with Swift 6 / Xcode Command Line Tools and Claude Code using
 scripts/install-strict.sh. This local build is ad-hoc signed, not Developer ID signed
