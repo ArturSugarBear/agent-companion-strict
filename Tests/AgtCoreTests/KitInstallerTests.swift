@@ -136,7 +136,7 @@ import Testing
 
     /// The real `claude plugin` on a throwaway profile (`AGCO_KIT_CLAUDE=1`): local marketplace, installation,
     /// update when the files change, removal.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["AGCO_KIT_CLAUDE"] != nil && KitTools.detect().claude != nil))
+    @Test(.enabled(if: AgtSecurityPolicy.allowTeamKitInstall && ProcessInfo.processInfo.environment["AGCO_KIT_CLAUDE"] != nil && KitTools.detect().claude != nil))
     func realClaudeInstallsTheLocalMarketplace() throws {
         let profile = root.appendingPathComponent("profil")
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
