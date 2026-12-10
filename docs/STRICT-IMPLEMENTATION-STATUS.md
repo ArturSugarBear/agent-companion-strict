@@ -8,7 +8,9 @@
 - Local read-only Claude Code session discovery scans `~/.claude/projects` and `~/.claude-*/projects`.
 - Transcript parsing reads bounded file tails, ignores symlinks and subagent folders, and does not write to source transcripts.
 - Standalone SwiftUI session browser, local search and transcript detail view added.
-- Parser tests added.
+- Parser and catalog-discovery tests added, including subagent exclusion and in-memory refresh-cache coverage.
+- Session refresh reuses summaries when transcript path, profile, file size and modification time are unchanged; no cache is persisted to disk.
+- Cold-versus-cached discovery benchmark added for a synthetic local transcript corpus.
 - Static gate scans only the declared Strict source targets and checks for forbidden networking, credential and process APIs.
 - macOS validation workflow added for parser tests, app build and the reproducible membership benchmark.
 
