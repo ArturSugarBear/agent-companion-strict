@@ -35,3 +35,13 @@ bash scripts/install-strict.sh
 The installer fetches Swift package dependencies on first use. That bootstrap traffic is separate from runtime behavior: after installation, the Companion's own HTTP clients and integrations are fail-closed by STRICT_LOCAL. The explicitly user-invoked Claude Code CLI remains the documented network exception.
 
 A green local test run is required before calling the build verified. This repository does not currently have a hosted macOS build result; removing the hosted workflow avoids depending on exhausted runner minutes, but does not substitute for running the installer on a Mac.
+
+
+## IPC trust boundary
+
+The daemon validates the connecting Unix-domain socket peer UID with the kernel's
+`getpeereid` API and accepts only the current effective user. The socket remains
+inside the mode-0700 application-support directory and is chmod 0600. This does
+not isolate mutually untrusted processes running as the same macOS user: same-user
+processes remain inside the local trust boundary and require OS account separation
+for stronger isolation.
