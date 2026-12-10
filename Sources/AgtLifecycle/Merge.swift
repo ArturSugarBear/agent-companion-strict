@@ -382,7 +382,7 @@ public final class SessionMerge: @unchecked Sendable {
     /// `claude -p` outside this session, in safe mode: no hooks (Notion log, bus inbox), no MCP
     /// servers, no CLAUDE.md.
     func claude(_ args: [String], cwd: String, configDir: String, timeout: TimeInterval) throws -> ClaudeCLI.Output {
-        try ClaudeCLI.run(["-p", "--safe-mode", "--strict-mcp-config"] + args, cwd: cwd, configDir: configDir,
+        try ClaudeCLI.run(["-p", "--safe-mode", "--strict-mcp-config", "--setting-sources", ""] + args, cwd: cwd, configDir: configDir,
                           timeout: timeout, binary: claudePath(), userInitiated: true)
     }
 
