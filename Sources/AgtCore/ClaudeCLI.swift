@@ -22,6 +22,14 @@ public enum ClaudeCLI {
               || k == "MCP_CONNECTION_NONBLOCKING")
         }
         env["CLAUDE_CONFIG_DIR"] = configDir
+        // The user-triggered CLI may contact Anthropic for the requested model response only.
+        // Disable Claude Code's ancillary traffic and auto-install paths for this subprocess.
+        env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+        env["DISABLE_UPDATES"] = "1"
+        env["DISABLE_TELEMETRY"] = "1"
+        env["DISABLE_ERROR_REPORTING"] = "1"
+        env["CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL"] = "1"
+        env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         env["HOME"] = env["HOME"] ?? home
         if (env["USER"] ?? "").isEmpty { env["USER"] = NSUserName() }
