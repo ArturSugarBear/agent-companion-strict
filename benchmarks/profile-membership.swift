@@ -1,0 +1,37 @@
+import Foundation
+
+// Microbenchmark for the exact array-vs-Set membership operation in
+// Ingester.fullScan() cleanup. This is not an end-to-end app benchmark.
+let copyCount = Int(ProcessInfo.processInfo.environment["COPIES"] ?? "500000") ?? 500000
+let profileCount = Int(ProcessInfo.processInfo.environment["PROFILES"] ?? "8") ?? 8
+let repeats = Int(ProcessInfo.processInfo.environment["REPEATS"] ?? "7") ?? 7
+precondition(copyCount > 0 && profileCount > 0 && repeats > 0)
+
+let ids = (0..<profileCount).map(Int64.init)
+let rows = (0..<copyCount).map { Int64($0 % max(profileCount * 2, 1)) }
+let set = Set(ids)
+
+func measure(_ body: () -> Int) -> (Double, Int) {
+    let start = ContinuousClock.now
+    let count = body()
+    let elapsed = start.duration(to: .now)
+    let seconds = Double(elapsed.components.seconds)
+        + Double(elapsed.components.attoseconds) / 1e18
+    return (seconds, count)
+}
+func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
+
+var arrayTimes: [Double] = []
+var setTimes: [Double] = []
+var expected = 0
+for _ in 0..<repeats {
+    let a = measure { rows.reduce(into: 0) { if ids.contains($1) { $0 += 1 } } }
+    let b = measure { rows.reduce(into: 0) { if set.contains($1) { $0 += 1 } } }
+    precondition(a.1 == b.1, "membership implementations disagree")
+    expected = a.1
+    arrayTimes.append(a.0)
+    setTimes.append(b.0)
+}
+let a = median(arrayTimes), b = median(setTimes)
+print("copies=\(copyCount) profiles=\(profileCount) repeats=\(repeats) matches=\(expected)")
+print(String(format: "array_median_s=%.6f set_median_s=%.6f speedup=%.2fx", a, b, a / max(b, 1e-12)))
