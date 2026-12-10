@@ -249,6 +249,7 @@ public struct SpaceSecrets: Sendable {
     }
 
     public func delete(_ account: String) {
+        guard AgtSecurityPolicy.allowTeamNetwork else { return }
         _ = Self.security(["delete-generic-password", "-s", service, "-a", account], stdin: nil)
     }
 
