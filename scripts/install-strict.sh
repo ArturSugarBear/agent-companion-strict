@@ -7,7 +7,7 @@ command -v swift >/dev/null || { echo "Swift 6 / Xcode Command Line Tools requir
 command -v claude >/dev/null || [[ -x "$HOME/.local/bin/claude" || -x /opt/homebrew/bin/claude || -x /usr/local/bin/claude ]] || {
   echo "Claude Code CLI not found. Install Claude Code first." >&2; exit 1;
 }
-VERSION="$(sed -n 's/.*static let version = "\\(.*\\)".*/\\1/p' Sources/AgtCore/Paths.swift)"
+VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/AgtCore/Paths.swift)"
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 BUNDLE_ID="app.agentcompanion"
 OUT="$ROOT/build/Agent Companion.app"
