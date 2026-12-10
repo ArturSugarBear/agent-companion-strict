@@ -9,6 +9,9 @@ on:
       - Sources/**
       - Resources/**
       - scripts/install-strict.sh
+      - scripts/build-app.sh
+      - scripts/package-release.sh
+      - scripts/strict-local-policy-check.py
       - .github/workflows/strict-macos-build.yml
   workflow_dispatch:
 
