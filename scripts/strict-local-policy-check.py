@@ -43,6 +43,7 @@ guards = {
     "Sources/agcod/AskMethods.swift": "userInitiated: true",
     "Sources/AgtCore/SpaceTeam.swift": "allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork",
     "Sources/AgtMCPBridge/Bridge.swift": "allowLocalHTTP: AgtSecurityPolicy.allowLocalMCPHTTP",
+    "Sources/AgtMCPBridge/Bridge.swift#stdio": "allowLocalStdio: AgtSecurityPolicy.allowLocalMCPStdio",
 }
 for path, needle in guards.items():
     actual_path = path.split("#", 1)[0]
