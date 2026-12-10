@@ -191,7 +191,7 @@ p = R / "Package.swift"
 s = p.read_text()
 s = s.replace('        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.10.1"),\\n', '')
 s = s.replace(',\\n                                                         .product(name: "Sparkle", package: "Sparkle")]', ']')
-if "Sparkle" in s: raise SystemExit("Sparkle still in Package.swift")
+if "sparkle-project/Sparkle.git" in s or 'product(name: "Sparkle"' in s: raise SystemExit("Sparkle dependency still in Package.swift")
 p.write_text(s)
 
 edit("Resources/bundle/Info.plist",
