@@ -34,12 +34,15 @@ guards = {
     "Sources/agcod/SocketServer.swift": "getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid()",
     "Sources/AgtMCPBridge/StdioChild.swift": "guard AgtSecurityPolicy.allowLocalMCPStdio",
     "Sources/AgtCore/KitInstaller.swift": "guard AgtSecurityPolicy.allowExternalPackageInstall",
-    "Sources/AgtCore/KitInstaller.swift": "guard AgtSecurityPolicy.allowTeamKitInstall",
+    "Sources/AgtCore/KitInstaller.swift#team-kit": "guard AgtSecurityPolicy.allowTeamKitInstall",
     "Sources/AgtLLM/Engine.swift": "job.trigger == \"background\"",
 }
 for path, needle in guards.items():
-    if needle not in read(path):
-        failures.append(f"missing fail-closed guard: {path}")
+    actual_path = path.split("#", 1)[0]
+    if needle not in read(actual_path):
+        failures.append(f"missing fail-closed guard: {actual_path} ({needle})")
+if "guard AgtSecurityPolicy.allowExternalPackageInstall" not in read("Sources/AgtCore/KitInstaller.swift"):
+    failures.append("missing fail-closed guard: external package installation")
 
 pkg = read("Package.swift")
 if "sparkle-project/Sparkle" in pkg or 'product(name: "Sparkle"' in pkg:
