@@ -4,6 +4,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 [[ "$(uname -s)" == "Darwin" ]] || { echo "Run on macOS." >&2; exit 1; }
 MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+(( MACOS_MAJOR >= 14 )) || { echo "macOS 14 (Sonoma) or newer is required." >&2; exit 1; }
+MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
 MACOS_MINOR="$(sw_vers -productVersion | cut -d. -f2)"
 (( MACOS_MAJOR > 14 || (MACOS_MAJOR == 14 && MACOS_MINOR >= 0) )) || {
   echo "macOS 14 (Sonoma) or newer is required." >&2; exit 1;
@@ -19,6 +21,9 @@ OUT="$ROOT/build/Agent Companion.app"
 DEST="$HOME/Applications/Agent Companion.app"
 echo "Building STRICT_LOCAL Agent Companion $VERSION ($BUILD)"
 python3 scripts/strict-local-policy-check.py
+echo "Running complete Swift test suite on this Mac..."
+swift test -c release
+echo "Swift tests passed; building release binaries..."
 swift build -c release --product agcod
 swift build -c release --product agco
 swift build -c release --product AgtApp
@@ -40,13 +45,18 @@ codesign --force --options runtime --timestamp=none --entitlements Resources/bun
 codesign --force --options runtime --timestamp=none --entitlements Resources/bundle/AgentCompanion-app.entitlements --sign - "$OUT"
 codesign --verify --deep --strict "$OUT"
 mkdir -p "$HOME/Applications"
-rm -rf "$DEST"
+if [[ -d "$DEST" ]]; then
+  BACKUP="$HOME/Applications/Agent Companion.backup.$(date +%Y%m%d%H%M%S).app"
+  echo "Preserving previous installation at: $BACKUP"
+  mv "$DEST" "$BACKUP"
+fi
 ditto "$OUT" "$DEST"
 mkdir -p "$HOME/.local/bin"
 ln -sfn "$DEST/Contents/Helpers/agco" "$HOME/.local/bin/agco"
 "$DEST/Contents/MacOS/AgentCompanion" --reregister-daemon
 open "$DEST"
-echo "Installed: $DEST"\necho "Tests: PASS (swift test -c release)"
+echo "Installed: $DEST"
+echo "Tests: PASS (swift test -c release)"
 echo "CLI: $HOME/.local/bin/agco"
 echo "STRICT_LOCAL: Companion HTTP/team/quota/MCP/updater traffic disabled."
 echo "Exception: user-invoked Claude Code CLI may contact Anthropic."
