@@ -1,0 +1,384 @@
+import AgtCore
+import AgtLifecycle
+import AgtLive
+import ArgumentParser
+import Foundation
+
+// Lifecycle actions: they all go through the daemon's socket (ticket 18).
+
+/// Runs locally an AppleScript the daemon could not launch for lack of the "Automation" permission.
+/// The CLI runs in iTerm, which already has the right to control itself. The environment is cleaned of
+/// Claude Code variables: an iTerm launched with them would think all its sessions are subagents.
+@discardableResult
+func runLocalAppleScript(_ script: String) -> String? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-"]
+    var env = ProcessInfo.processInfo.environment
+    for k in env.keys where ["CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT"].contains(where: { k.hasPrefix($0) }) {
+        env.removeValue(forKey: k)
+    }
+    p.environment = env
+    let input = Pipe(), output = Pipe(), errors = Pipe()
+    p.standardInput = input; p.standardOutput = output; p.standardError = errors
+    do { try p.run() } catch { FileHandle.standardError.write("agco: osascript : \(error)\n".data(using: .utf8)!); return nil }
+    input.fileHandleForWriting.write(script.data(using: .utf8)!)
+    input.fileHandleForWriting.closeFile()
+    let out = output.fileHandleForReading.readDataToEndOfFile()
+    let err = errors.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    if p.terminationStatus != 0 {
+        FileHandle.standardError.write("agco: AppleScript : \(String(decoding: err, as: UTF8.self))".data(using: .utf8)!)
+        return nil
+    }
+    return String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// Runs the scripts returned by the daemon (`applescript`, `applescripts`, `handoffs`).
+func runHandoffs(_ r: JSONValue) {
+    var scripts: [String] = []
+    if let s = r["applescript"]?.stringValue { scripts.append(s) }
+    scripts += r["applescripts"]?.stringArray ?? []
+    scripts += r["handoffs"]?.stringArray ?? []
+    for s in scripts { runLocalAppleScript(s) }
+}
+
+func resolveForAction(_ ref: SessionRef) -> String {
+    if ref.current {
+        let db = openReadOnly()
+        return ref.resolve(db)
+    }
+    guard let s = ref.session else { fail(L("specify a session or --self"), code: ExitCode.validationFailure.rawValue) }
+    return s
+}
+
+struct OpenCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "open",
+        abstract: L("Focus the tab of a live session, otherwise resume it in a new iTerm tab."))
+    @OptionGroup var ref: SessionRef
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        let r = daemonCall("sessions.open", ["id": .string(resolveForAction(ref)), "local_ok": true])
+        runHandoffs(r)
+        if opts.json { printJSON(r); return }
+        print(r["action"]?.stringValue == "focus" ? L("tab brought to front") : L(format: "resumed in a new tab: %@", r["command"]?.stringValue ?? ""))
+    }
+}
+
+struct SleepCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "sleep",
+        abstract: L("Put sessions to sleep: remember how to resume them, stop the process and its children."))
+    @Argument(help: ArgumentHelp(L("Sessions (IDs or prefixes)."))) var sessions: [String] = []
+    @Flag(name: .customLong("self"), help: ArgumentHelp(L("The current session, once its turn is over (the daemon waits for it to be idle)."))) var current = false
+    @Option(name: .long, help: ArgumentHelp(L("Note kept with the asleep state."))) var note: String?
+    @Flag(name: .long, help: ArgumentHelp(L("Put to sleep even a busy session."))) var force = false
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        var ids = sessions
+        if current {
+            guard let id = currentSessionID(openReadOnly()) else { fail(L("current session not found"), code: Exit.notFound) }
+            ids = [id]
+        }
+        guard !ids.isEmpty else { fail(L("specify sessions or --self"), code: ExitCode.validationFailure.rawValue) }
+        var p: [String: JSONValue] = ["ids": .array(ids.map { .string($0) }), "force": .bool(force), "wait_idle": .bool(current),
+                                      "local_ok": true]
+        if let note { p["note"] = .string(note) }
+        let r = daemonCall("sessions.sleep", .object(p))
+        runHandoffs(r)
+        if opts.json { printJSON(r); return }
+        for s in r["slept"]?.stringArray ?? [] { print(L(format: "💤 %@ asleep", String(s.prefix(8)))) }
+        if let f = r["freed_bytes"]?.intValue, f > 0 { print(L(format: "memory freed: %@", humanBytes(f))) }
+        for s in r["scheduled"]?.stringArray ?? [] { print(L(format: "💤 %@ will be put to sleep at the end of the current turn", String(s.prefix(8)))) }
+        for k in r["skipped"]?.arrayValue ?? [] {
+            print(L(format: "— %@: %@", String(k["session"]?.stringValue?.prefix(8) ?? "?"), k["reason"]?.stringValue ?? ""))
+        }
+        if (r["slept"]?.stringArray ?? []).isEmpty && (r["scheduled"]?.stringArray ?? []).isEmpty { throw ExitCode(Exit.error) }
+    }
+}
+
+struct WakeCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "wake", abstract: L("Wake a sleeping session in a new iTerm tab."))
+    @OptionGroup var ref: SessionRef
+    @Flag(name: .long, help: ArgumentHelp(L("Forget the asleep state without resuming the session."))) var forget = false
+    @Flag(name: .long, help: ArgumentHelp(L("Resume in this terminal rather than in a new tab (command typed by the app when putting to sleep)."))) var here = false
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        if here { try resumeHere() }
+        if forget {
+            let r = daemonCall("sessions.forget", ["id": .string(resolveForAction(ref))])
+            if opts.json { printJSON(r); return }
+            print(r["forgotten"]?.boolValue == true ? L("asleep state forgotten; agco open can resume it") : L("this session was not asleep"))
+            return
+        }
+        let r = daemonCall("sessions.wake", ["id": .string(resolveForAction(ref)), "local_ok": true])
+        runHandoffs(r)
+        if opts.json { printJSON(r); return }
+        print(r["action"]?.stringValue == "focus" ? L("already awake: tab brought to front") : L(format: "woken up: %@", r["command"]?.stringValue ?? ""))
+    }
+
+    /// The daemon forgets the asleep state, then this process becomes `claude --resume`: same tab, same shell.
+    func resumeHere() throws -> Never {
+        let r = daemonCall("sessions.wake_here", ["id": .string(resolveForAction(ref))])
+        guard let id = r["session"]?.stringValue, let dir = r["config_dir"]?.stringValue else { fail(L("incomplete daemon response"), code: Exit.error) }
+        if let cwd = r["cwd"]?.stringValue, !FileManager.default.changeCurrentDirectoryPath(cwd) {
+            fail(L(format: "folder %@ not accessible", cwd), code: Exit.error)
+        }
+        setenv("CLAUDE_CONFIG_DIR", dir, 1)
+        guard let bin = ClaudeCLI.binary() else { fail(L("claude binary not found"), code: Exit.error) }
+        let args = [bin, "--resume", id]
+        var argv = args.map { strdup($0) } + [nil]
+        execv(bin, &argv)
+        fail(L(format: "cannot launch claude (errno %lld)", Int64(errno)), code: Exit.error)
+    }
+}
+
+struct KeepCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "keep", abstract: L("Pin sessions: never put to sleep automatically."))
+    @Argument var sessions: [String] = []
+    @Flag(name: .customLong("self")) var current = false
+    @OptionGroup var opts: JSONOption
+    func run() throws { try setKeep(sessions, current: current, on: true, json: opts.json) }
+}
+
+struct UnkeepCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "unkeep", abstract: L("Unpin sessions."))
+    @Argument var sessions: [String] = []
+    @Flag(name: .customLong("self")) var current = false
+    @OptionGroup var opts: JSONOption
+    func run() throws { try setKeep(sessions, current: current, on: false, json: opts.json) }
+}
+
+func setKeep(_ sessions: [String], current: Bool, on: Bool, json: Bool) throws {
+    var ids = sessions
+    if current, let id = currentSessionID(openReadOnly()) { ids = [id] }
+    guard !ids.isEmpty else { fail(L("specify sessions or --self"), code: ExitCode.validationFailure.rawValue) }
+    let r = daemonCall("sessions.keep", ["ids": .array(ids.map { .string($0) }), "on": .bool(on)])
+    if json { printJSON(r); return }
+    print(on ? L("📌 pinned") : L("unpinned"))
+}
+
+struct RestoreCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "restore",
+        abstract: L("Recreate the iTerm tabs from before the restart and resume the sessions in them."))
+    @Flag(name: .long, help: ArgumentHelp(L("Type the commands without running them."))) var typeOnly = false
+    @Flag(name: .long, help: ArgumentHelp(L("Show the plan and the scripts without opening anything."))) var dryRun = false
+    @Flag(name: .long, help: ArgumentHelp(L("Also reopen sessions idle for a long time (otherwise left asleep)."))) var all = false
+    @Flag(name: .long, help: ArgumentHelp(L("Snapshot of the current boot (trial)."))) var current = false
+    @Option(name: .long, help: ArgumentHelp(L("Specific snapshot (ID)."))) var snapshot: Int64?
+    @Option(name: .long, help: ArgumentHelp(L("Seconds between two launches."))) var stagger: Int = 3
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        var p: [String: JSONValue] = ["type_only": .bool(typeOnly), "dry_run": .bool(dryRun), "all": .bool(all),
+                                      "current": .bool(current), "stagger": .int(Int64(stagger)), "local_ok": true]
+        if let snapshot { p["snapshot"] = .int(snapshot) }
+        let r = daemonCall("sessions.restore", .object(p))
+        if !dryRun { runHandoffs(r) }
+        if opts.json { printJSON(r); return }
+        let opened = r["opened"]?.stringArray ?? [], asleep = r["left_asleep"]?.stringArray ?? []
+        print(L(format: "snapshot %lld · %lld windows · %lld sessions %@ · %lld left asleep · %lld already live",
+                r["snapshot_id"]?.intValue ?? 0, r["windows"]?.arrayValue?.count ?? 0, opened.count, dryRun ? L("to reopen") : L("reopened"),
+                asleep.count, r["already_live"]?.stringArray.count ?? 0))
+    }
+}
+
+struct MoveCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "move", abstract: L("Copy a sleeping or stopped session to another profile."))
+    @OptionGroup var ref: SessionRef
+    @Option(name: .long, help: ArgumentHelp(L("Target profile (label or folder)."))) var to: String
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        let r = daemonCall("sessions.move", ["id": .string(resolveForAction(ref)), "to": .string(to)])
+        if opts.json { printJSON(r); return }
+        print(L(format: "%@ to %@: %@", moveActionLabel(r["action"]?.stringValue ?? ""), r["to"]?.stringValue ?? "", r["transcript"]?.stringValue ?? ""))
+        print(L(format: "resume: %@", r["resume_command"]?.stringValue ?? ""))
+    }
+}
+
+struct DeleteCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "delete", abstract: L("Move a session to the Trash and remove it from the index."))
+    @OptionGroup var ref: SessionRef
+    @Flag(name: .long, help: ArgumentHelp(L("Required confirmation."))) var yes = false
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        guard yes else { fail(L("delete moves the transcripts to the Trash: run again with --yes"), code: ExitCode.validationFailure.rawValue) }
+        let r = daemonCall("sessions.delete", ["id": .string(resolveForAction(ref)), "confirm": true])
+        if opts.json { printJSON(r); return }
+        print(L(format: "%lld items in the Trash · %lld messages removed from the index", r["trashed"]?.stringArray.count ?? 0, r["messages_purged"]?.intValue ?? 0))
+    }
+}
+
+struct MoveProjectCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "move-project",
+        abstract: L("Move a project and its Claude Code sessions (projects/ folders of each profile)."))
+    @Argument var from: String
+    @Argument var to: String
+    @Flag(name: .long) var dryRun = false
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        let r = daemonCall("projects.move", ["from": .string(from), "to": .string(to), "dry_run": .bool(dryRun)])
+        if opts.json { printJSON(r); return }
+        for d in r["renamed_dirs"]?.arrayValue ?? [] { let pair = d.stringArray.joined(separator: " → ")
+            print(dryRun ? L(format: "would rename %@", pair) : L(format: "renamed %@", pair)) }
+        for f in r["settings_updated"]?.stringArray ?? [] { print(dryRun ? L(format: "would update %@", f) : L(format: "updated %@", f)) }
+        for c in r["conflicts"]?.stringArray ?? [] { print(L(format: "conflict: %@ already exists", c)) }
+        print(L(format: "%lld sessions affected", r["sessions"]?.intValue ?? 0))
+    }
+}
+
+struct HibernateCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "hibernate", abstract: L("Automatic hibernation: preview or immediate pass."))
+    @Flag(name: .customLong("run"), help: ArgumentHelp(L("Run a pass now (otherwise preview)."))) var runNow = false
+    @Flag(name: .long, help: ArgumentHelp(L("Report of the passes logged in observe mode (and of the old ccsleep --auto)."))) var report = false
+    @Option(name: .long, help: ArgumentHelp(L("Idle threshold in hours (trial, heures rule)."))) var idleHours: Double?
+    @Option(name: .long, help: ArgumentHelp(L("Rule for the trial: thrifty, balanced, wide, budget-NN (share of RAM, from 10 to 50) or hours."))) var policy: String?
+    @Option(name: .long, help: ArgumentHelp(L("Number of recent sessions spared (trial)."))) var keepRecent: Int?
+    @Option(name: [.customLong("sensitivity"), .customLong("reactivite")], help: ArgumentHelp(L("Sensitivity to memory pressure for the trial: gentle, normal or strong."), valueName: "sensitivity")) var sensitivity: String?
+    @Flag(name: [.customLong("no-pressure"), .customLong("sans-pression")], help: ArgumentHelp(L("Trial without adapting to memory pressure."))) var noPressure = false
+    @OptionGroup var opts: JSONOption
+
+    func run() throws {
+        var p: [String: JSONValue] = [:]
+        if let idleHours { p["idle_hours"] = .double(idleHours) }
+        if let keepRecent { p["keep_recent"] = .int(Int64(keepRecent)) }
+        if let policy { p["policy"] = .string(policy) }
+        if let sensitivity { p["sensitivity"] = .string(sensitivity) }
+        if noPressure { p["adaptive"] = .bool(false) }
+        if report { return printReport() }
+        let r = daemonCall(runNow ? "hibernation.run" : "hibernation.preview", .object(p))
+        if opts.json { printJSON(r); return }
+        let mode = r["mode"]?.stringValue == "observe" ? L(" (observe: logs without putting to sleep)") : ""
+        print(L(format: "hibernation %@ · threshold %@ h · %lld recent spared · one pass every %lld min",
+                r["enabled"]?.boolValue == true ? L("active") + mode : L("turned off"), "\(r["threshold_h"]?.doubleValue ?? 0)",
+                r["keep_recent"]?.intValue ?? 0, Int((r["interval_min"]?.doubleValue ?? 10).rounded())))
+        if let pi = r["pressure_index"]?.doubleValue {
+            let free = r["free_pct"]?.intValue.map { L(format: "%lld %% free memory", $0) } ?? L("free memory unknown")
+            let alert = switch r["macos_level"]?.intValue ?? 1 { case 4: L(", macOS critical alert"); case 2: L(", macOS alert"); default: "" }
+            let how = r["adaptive"]?.boolValue == false ? L("adaptation off") : L(format: "sensitivity %@", r["sensitivity"]?.stringValue ?? "normal")
+            print(L(format: "memory pressure %lld %% (%@%@) · %@", Int((pi * 100).rounded()), free, alert, how))
+        }
+        if let budget = r["budget_bytes"]?.intValue {
+            print(L(format: "rule %@ · live sessions %@ for a budget of %@ (RAM %@)", r["policy"]?.stringValue ?? "?",
+                     humanBytes(r["total_bytes"]?.intValue), humanBytes(budget), humanBytes(r["ram_bytes"]?.intValue)))
+        }
+        for c in r["candidates"]?.arrayValue ?? [] {
+            let reason = c["reason"]?.stringValue
+            print("\(reason == nil ? "💤" : "  ") \(c["session_id"]?.stringValue?.prefix(8) ?? "") \(pad(String(format: "%.1f h", c["idle_h"]?.doubleValue ?? 0), 9)) \(pad(humanBytes(c["rss_bytes"]?.intValue), 9)) \(pad(c["title"]?.stringValue ?? "", 50)) \(reason ?? L("to put to sleep"))")
+        }
+        if let s = r["slept"]?.stringArray, !s.isEmpty { print(L(format: "asleep: %lld", s.count)) }
+    }
+}
+
+extension HibernateCommand {
+    func printReport() {
+        let r = daemonCall("hibernation.report")
+        if opts.json { printJSON(r); return }
+        let runs = r["runs"]?.intValue ?? 0
+        guard runs > 0 else { print(L("no pass logged")); return }
+        let df = DateFormatter(); df.dateFormat = "dd/MM HH:mm"
+        func d(_ v: JSONValue?) -> String { df.string(from: Date(timeIntervalSince1970: Double(v?.intValue ?? 0) / 1000)) }
+        print(L(format: "%lld passes from %@ to %@ · modes: %@ · memory pressure in %lld %% of passes", runs, d(r["first_at"]), d(r["last_at"]),
+                 (r["modes"]?.stringArray ?? []).joined(separator: ", "), (r["pressure_runs"]?.intValue ?? 0) * 100 / Int64(runs)))
+        print(L(format: "Memory freeable per pass: %@ GB median, %@ GB at most", String(format: "%.1f", Double(r["median_candidates_mb"]?.intValue ?? 0) / 1024),
+                 String(format: "%.1f", Double(r["max_candidates_mb"]?.intValue ?? 0) / 1024)))
+        if let n = r["slept"]?.intValue, n > 0 { print(L(format: "Actually put to sleep: %lld", n)) }
+        let rows = r["rows"]?.arrayValue ?? []
+        let back = rows.filter { $0["back_at"]?.intValue != nil }
+        let day = back.filter { ($0["back_at"]?.intValue ?? 0) - ($0["flagged_at"]?.intValue ?? 0) < 86_400_000 }
+        print(L(format: "\n%lld sessions would have been put to sleep; you came back to %lld, %lld of them within the day.\n", rows.count, back.count, day.count))
+        for x in rows {
+            let delay = x["back_at"]?.intValue.map { formatSpan(($0 - (x["flagged_at"]?.intValue ?? 0)) / 1000) } ?? "-"
+            print("  \(d(x["flagged_at"]))  \(pad(String(format: "%.0f h", x["idle_h"]?.doubleValue ?? 0), 6)) \(pad(L(format: "%lld MB", x["mb"]?.intValue ?? 0), 8)) \(L("back")) \(pad(delay, 7)) \(x["session_id"]?.stringValue?.prefix(8) ?? "")  \((x["title"]?.stringValue ?? "").prefix(60))")
+        }
+    }
+}
+
+/// `action` of a session copy (`Transfer.MoveResult`: copie, fusion, identique, rattrapage), in words.
+func moveActionLabel(_ action: String) -> String {
+    switch action {
+    case "copie": return L("copied")
+    case "fusion": return L("merged")
+    case "identique": return L("already identical")
+    case "rattrapage": return L("caught up")
+    default: return action
+    }
+}
+
+/// Automation permission of the daemon (`ITerm.Permission` raw values), in words.
+func permissionLabel(_ raw: String?) -> String {
+    switch raw {
+    case "granted": return L("granted")
+    case "denied": return L("denied")
+    case "a_demander": return L("to be asked")
+    case "iterm_ferme": return "—"
+    default: return raw ?? "?"
+    }
+}
+
+func formatSpan(_ s: Int64) -> String {
+    s < 3600 ? "\(s / 60) min" : s < 86_400 ? "\(s / 3600) h" : L(format: "%lld d", s / 86_400)
+}
+
+struct ITermCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "iterm", abstract: L("iTerm permission and layout capture."),
+        subcommands: [ITermStatusCommand.self, ITermCaptureCommand.self])
+}
+
+struct ITermStatusCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "status", abstract: L("The daemon's “Automation” permission for iTerm."))
+    @Flag(name: .long, help: ArgumentHelp(L("Show the permission request if it was never made."))) var ask = false
+    @OptionGroup var opts: JSONOption
+    func run() throws {
+        let r = daemonCall("iterm.status", ["ask": .bool(ask)])
+        if opts.json { printJSON(r); return }
+        print(L(format: "iTerm %@ · daemon permission: %@", r["running"]?.boolValue == true ? L("open") : L("closed"), permissionLabel(r["permission"]?.stringValue)))
+    }
+}
+
+/// `agco terminal [auto|iterm|terminal]`: terminal for new tabs (resume, wake-up, adding an account).
+struct TerminalCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "terminal",
+        abstract: L("Driven terminal: iTerm2 or Terminal (automatic: iTerm2 if installed)."))
+    @Argument(help: ArgumentHelp(L("auto, iterm or terminal; without a value, shows the setting."))) var choice: String?
+    @OptionGroup var opts: JSONOption
+    func run() throws {
+        if let c = choice {
+            guard ["auto", "iterm", "terminal"].contains(c) else { throw ValidationError(L("expected value: auto, iterm or terminal")) }
+            _ = daemonCall("settings.set", ["key": "terminal.app", "value": .string(c)])
+        }
+        let it = daemonCall("iterm.status", ["app": "iterm"])
+        let te = daemonCall("iterm.status", ["app": "terminal"])
+        if opts.json { printJSON(.object(["iterm": it, "terminal": te])); return }
+        let pref = it["preferred"]?.stringValue == "terminal" ? "Terminal" : "iTerm2"
+        print(L(format: "setting: %@ · new tabs in %@", it["setting"]?.stringValue ?? "auto", pref))
+        for (name, r) in [("iTerm2", it), ("Terminal", te)] {
+            let state = r["installed"]?.boolValue == false ? L("not installed") : r["running"]?.boolValue == true ? L("open") : L("closed")
+            print(L(format: "%@: %@ · daemon permission: %@", name, state, permissionLabel(r["permission"]?.stringValue)))
+        }
+    }
+}
+
+struct ITermCaptureCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "capture",
+        abstract: L("Capture the layout now (through the daemon, otherwise from this terminal)."))
+    @OptionGroup var opts: JSONOption
+    func run() throws {
+        let st = daemonCall("iterm.status")
+        let r: JSONValue
+        if st["permission"]?.stringValue == "granted" {
+            r = daemonCall("iterm.capture")
+        } else {
+            guard st["running"]?.boolValue == true else { fail(L("iTerm2 is not running"), code: Exit.error) }
+            guard let out = runLocalAppleScript(Snapshots.layoutScript) else { fail(L("cannot read iTerm"), code: Exit.error) }
+            r = daemonCall("iterm.store_layout", ["applescript_output": .string(out)])
+        }
+        if opts.json { printJSON(r); return }
+        if let id = r["stored"]?.intValue { print(L(format: "snapshot %lld saved", id)) } else { print(L("layout unchanged: nothing saved")) }
+    }
+}
