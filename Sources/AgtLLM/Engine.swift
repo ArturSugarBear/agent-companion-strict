@@ -154,6 +154,10 @@ public final class LLMEngine: @unchecked Sendable {
             }
             guard let kind = link.kind else { reasons.append(L(format: "unknown provider %@", link.provider)); continue }
             if let allowed, !allowed.contains(kind.rawValue) { reasons.append(L(format: "%@ excluded by the project policy", kind.label)); continue }
+            if kind == .claudeCLI && !AgtSecurityPolicy.allowUserInvokedClaudeCLI {
+                reasons.append("Claude Code CLI is disabled by STRICT_LOCAL")
+                continue
+            }
             if kind == .claudeCLI && !AgtSecurityPolicy.allowBackgroundClaudeCLI && job.trigger == "background" {
                 reasons.append("Claude Code CLI is restricted to user-triggered jobs in STRICT_LOCAL")
                 continue
