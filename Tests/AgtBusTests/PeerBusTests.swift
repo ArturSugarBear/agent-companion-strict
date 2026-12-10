@@ -99,7 +99,7 @@ import Testing
                 return (st, try PeerTeam.keyring(t, state: st, identity: m.identity, keys: m.keys), st.handles)
             }
             let home = FileManager.default.temporaryDirectory.appendingPathComponent("agco-peer-bus-\(UUID().uuidString)", isDirectory: true)
-            let svc = BusService(db: m.pool, supportDir: home, helpersDir: nil, teamHome: home)
+            let svc = BusService(db: m.pool, supportDir: home, helpersDir: nil, teamHome: home, allowTeamNetwork: true)
             svc.peerConfigs = { [m] in [m.config] }
             svc.peerChannel = { [m] _ in m.channel }
             svc.peerSend = { [net] c, msg, devs in net.send(c, msg, devs) }
