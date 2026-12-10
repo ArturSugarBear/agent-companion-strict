@@ -27,6 +27,7 @@ guards = {
     "Sources/AgtMCPBridge/HTTPServer.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
     "Sources/AgtMCPBridge/Relay.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
     "Sources/agco/MCPRelayCommand.swift": "guard AgtSecurityPolicy.allowLocalMCPHTTP",
+    "Sources/agcod/SocketServer.swift": "getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid()",
 }
 for path, needle in guards.items():
     if needle not in read(path):
