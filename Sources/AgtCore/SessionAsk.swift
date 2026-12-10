@@ -28,7 +28,7 @@ public enum SessionAsk {
     /// `--resume <copy>`. `--tools` takes several values: it comes before `--resume` so it does not swallow the question.
     /// "--" before the question: a question starting with a dash is not read as an option.
     public static func arguments(sessionID: String, forkID: String, newFork: Bool, prompt: String, model: String?, maxUSD: Double) -> [String] {
-        ["-p", "--safe-mode", "--strict-mcp-config", "--output-format", "json",
+        ["-p", "--safe-mode", "--strict-mcp-config", "--setting-sources", "", "--output-format", "json",
          "--max-budget-usd", String(format: "%.2f", maxUSD), "--tools", ""]
             + (model.map { ["--model", $0] } ?? [])
             + (newFork ? ["--fork-session", "--session-id", forkID, "--resume", sessionID] : ["--resume", forkID])
