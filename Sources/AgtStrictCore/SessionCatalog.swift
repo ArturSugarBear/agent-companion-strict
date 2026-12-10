@@ -19,6 +19,11 @@ public enum SessionCatalog {
 
         for profileName in profileNames {
             let profileRoot = homeDirectory.appendingPathComponent(profileName, isDirectory: true)
+            guard let profileValues = try? profileRoot.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  profileValues.isDirectory == true,
+                  profileValues.isSymbolicLink != true else {
+                continue
+            }
             let projectsRoot = profileRoot.appendingPathComponent("projects", isDirectory: true)
             guard let rootValues = try? projectsRoot.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   rootValues.isDirectory == true,
