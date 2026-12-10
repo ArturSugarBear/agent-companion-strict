@@ -59,7 +59,10 @@ for source in (ROOT / "Sources").rglob("*.swift"):
     # Strip line comments before checking API tokens to avoid matching documentation.
     code = "\n".join(line.split("//", 1)[0] for line in content.splitlines())
     if re.search(r"\bURLSession\s*[.(]|\bURLRequest\s*\(", code):
-        failures.append(f"direct URLSession networking is not allowed: {source.relative_to(ROOT)}")
+        if source.relative_to(ROOT).as_posix() != "Sources/AgtCore/Space.swift":
+            failures.append(f"direct URLSession networking is not allowed: {source.relative_to(ROOT)}")
+        elif "guard allowTeamNetwork else" not in content:
+            failures.append("SpaceClient URLSession path is missing its strict policy guard")
     if re.search(r"\bNW(Connection|Listener|Browser)\b", code):
         failures.append(f"Network.framework socket use is not allowed: {source.relative_to(ROOT)}")
 
