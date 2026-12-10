@@ -13,6 +13,7 @@ BUNDLE_ID="app.agentcompanion"
 OUT="$ROOT/build/Agent Companion.app"
 DEST="$HOME/Applications/Agent Companion.app"
 echo "Building STRICT_LOCAL Agent Companion $VERSION ($BUILD)"
+python3 scripts/strict-local-policy-check.py
 swift build -c release --product agcod
 swift build -c release --product agco
 swift build -c release --product AgtApp
