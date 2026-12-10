@@ -67,6 +67,7 @@ final class MCPHTTPServer: @unchecked Sendable {
     private(set) var port: UInt16
     private let tokens: SessionTokens
     private let hubFor: (String) -> MCPHub?
+    private let allowLocalHTTP: Bool
     private let acceptQueue = DispatchQueue(label: "agcod.mcp.accept")
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
@@ -78,12 +79,13 @@ final class MCPHTTPServer: @unchecked Sendable {
     private var seenNonces: [String: Int64] = [:]
     var keepAlive: Double = 20
 
-    init(port: UInt16, tokens: SessionTokens, hubFor: @escaping (String) -> MCPHub?) {
-        self.port = port; self.tokens = tokens; self.hubFor = hubFor
+    init(port: UInt16, tokens: SessionTokens, allowLocalHTTP: Bool = AgtSecurityPolicy.allowLocalMCPHTTP,
+         hubFor: @escaping (String) -> MCPHub?) {
+        self.port = port; self.tokens = tokens; self.allowLocalHTTP = allowLocalHTTP; self.hubFor = hubFor
     }
 
     func start() throws {
-        guard AgtSecurityPolicy.allowLocalMCPHTTP else { throw MCPBridgeFailure("MCP HTTP listener disabled by STRICT_LOCAL") }
+        guard allowLocalHTTP else { throw MCPBridgeFailure("MCP HTTP listener disabled by STRICT_LOCAL") }
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw MCPBridgeFailure(L(format: "socket: %@", String(cString: strerror(errno)))) }
         // Before anything else: a process launched in the meantime does not inherit the descriptor, which would keep the port.
