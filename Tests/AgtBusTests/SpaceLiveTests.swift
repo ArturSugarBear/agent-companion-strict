@@ -71,7 +71,7 @@ struct SpaceLiveTests {
         // minute: do not run this test at the same time as `SpaceIntegrationTests`.
         let ninaEmail = "essai@exemple.fr"
         let nina = try login(ninaEmail, name: "Mac de Nina")
-        let team = try SpaceClient(server: url).createTeam(name: "Essai bus", token: nina.client.token).id
+        let team = try SpaceClient(server: url, allowTeamNetwork: true).createTeam(name: "Essai bus", token: nina.client.token).id
         _ = try nina.client.createRegistry(team)
         let victorEmail = "victor.\(Int.random(in: 100_000...999_999))@exemple.fr"
         let inv = try nina.client.invite(team, email: victorEmail)
