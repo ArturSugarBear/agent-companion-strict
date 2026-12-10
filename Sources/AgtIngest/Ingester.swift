@@ -159,6 +159,10 @@ public final class Ingester: @unchecked Sendable {
         // Transcripts disparus.
         let present = Set(files.map(\.0.path))
         let enabledIDs = profiles.map(\.id)
+        // Keep the contiguous array scan for small profile sets; it wins on
+        // realistic small counts. Use hashed membership only when the profile
+        // set is large enough to amortize Set construction.
+        let enabledIDSet = enabledIDs.count >= 64 ? Set(enabledIDs) : nil
         let gone: [(Int64, String)] = try db.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT id, transcript_path, profile_id FROM session_copies WHERE state IS NOT 'gone'
@@ -166,7 +170,8 @@ public final class Ingester: @unchecked Sendable {
             return rows.compactMap { r in
                 let pid: Int64 = r["profile_id"]
                 let path: String = r["transcript_path"]
-                return enabledIDs.contains(pid) && !present.contains(path) ? (r["id"], path) : nil
+                let isEnabled = enabledIDSet?.contains(pid) ?? enabledIDs.contains(pid)
+                return isEnabled && !present.contains(path) ? (r["id"], path) : nil
             }
         }
         for (id, path) in gone where !FileManager.default.fileExists(atPath: path) {
