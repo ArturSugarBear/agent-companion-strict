@@ -45,6 +45,16 @@ guards = {
     "Sources/AgtCore/ClaudeCLI.swift#updates": 'DISABLE_UPDATES"] = "1"',
     "Sources/AgtCore/ClaudeCLI.swift#marketplace": "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
     "Sources/AgtCore/ClaudeCLI.swift#claudeai-mcp": 'ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"',
+    "Sources/AgtLLM/Providers.swift": '"--safe-mode"',
+
+    "Sources/AgtCore/SessionAsk.swift": '"--setting-sources"',
+
+    "Sources/AgtLifecycle/Merge.swift#settings": '"--setting-sources"',
+
+    "Tests/AgtBusTests/TeamKVIntegrationTests.swift": "AgtSecurityPolicy.allowTeamNetwork &&",
+
+    "Tests/AgtCoreTests/SpaceIntegrationTests.swift": "AgtSecurityPolicy.allowTeamNetwork &&",
+
     "Sources/AgtLifecycle/Merge.swift": "userInitiated: true",
     "Sources/agcod/AskMethods.swift": "userInitiated: true",
     "Sources/AgtCore/SpaceTeam.swift": "allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork",
