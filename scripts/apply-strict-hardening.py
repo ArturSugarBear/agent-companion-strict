@@ -82,13 +82,13 @@ edit("Sources/AgtQuota/Quota.swift",
 """)
 edit("Sources/AgtQuota/Quota.swift",
 """    public static func fetch(token: String, timeout: Int = 20) -> Result<[QuotaWindow], Failure> {
-        func quote(_ s: String) -> String {
+        func quote(_ s: String) -> String { "\\"" + s.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "\\"", with: "\\\\\\"") + "\\"" }
 """,
 """    public static func fetch(token: String, timeout: Int = 20) -> Result<[QuotaWindow], Failure> {
         guard AgtSecurityPolicy.allowClaudeOAuthQuota else {
             return .failure(.network("Claude OAuth quota disabled by STRICT_LOCAL"))
         }
-        func quote(_ s: String) -> String {
+        func quote(_ s: String) -> String { "\\"" + s.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "\\"", with: "\\\\\\"") + "\\"" }
 """)
 
 edit("Sources/agcod/NodeService.swift",
