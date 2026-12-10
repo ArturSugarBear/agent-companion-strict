@@ -37,6 +37,8 @@ jobs:
           grep -q 'allowOutboundHTTP = false' Sources/AgtCore/SecurityPolicy.swift
           grep -q 'allowClaudeOAuthQuota = false' Sources/AgtCore/SecurityPolicy.swift
           grep -q 'allowUserInvokedClaudeCLI = true' Sources/AgtCore/SecurityPolicy.swift
+      - name: Static Strict Local policy gate
+        run: python3 scripts/strict-local-policy-check.py
       - name: Build daemon
         run: swift build -c release --product agcod
       - name: Build CLI
