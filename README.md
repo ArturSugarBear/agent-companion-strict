@@ -1,34 +1,40 @@
 # Agent Companion Strict
 
-A security-reduced, local-first fork direction for Agent Companion.
+A security-reduced, local-first macOS session browser based on the Agent Companion upstream project.
 
 **Security target:** Strict Zero-Egress.  
-**Current status:** Upstream source snapshot imported; hardening is in progress. This is not yet a hardened application and is not approved for company-managed devices.
+**Current status:** A minimal standalone Strict app and isolated Swift package are implemented. Validation is running; this is not yet a release or approved for company-managed devices.
 
 ## Source provenance
 
 - Upstream: https://github.com/Insourcia/agent-companion
 - Imported commit: `e490d89107db78cd0986337c2d4dc99f6aea63a2`
-- Imported on branch: `strict/phase-0-engineering-baseline`
-- The source import excludes upstream deployment/server/node/site repositories and imports the app source, tests, resources and Swift package manifests.
-- The synthetic Stripe-like test fixture detected by GitHub push protection was rewritten as a concatenated test string so the test semantics remain without committing a scanner-shaped token literal.
+- The imported upstream code is retained for audit/reference. It is not part of the Strict build graph.
 
-## Goals
+## Strict build architecture
 
-- Keep local session browsing, indexing and search where their data flows can be proven.
-- Remove Claude Code OAuth-token access and quota scraping.
-- Remove external LLM providers, automatic updates, team/P2P relays, NATS and HTTP MCP listeners.
-- Minimize daemon capabilities and harden local IPC.
-- Prove the final app and all child processes make zero outbound network connections.
+The root `Package.swift` declares only:
+- `AgtStrictCore` – local transcript discovery and bounded JSONL parsing.
+- `AgtStrictApp` – native SwiftUI session browser and transcript detail.
+- `AgtStrictCoreTests` – parser tests.
 
-## Current implementation
+The Strict package has **no third-party Swift package dependencies**. It does not compile the upstream app, daemon, CLI, quota, LLM, bus, P2P, MCP or updater targets.
 
-- Initial source audit and threat-model baseline: `docs/INITIAL-AUDIT.md`
-- Strict Zero-Egress policy: `docs/STRICT-ZERO-EGRESS.md`
-- Fail-closed static indicator gate: `scripts/strict-zero-egress-gate.py`
-- Profile membership microbenchmark: `benchmarks/profile-membership.swift`
-- Adaptive profile membership optimization in `Sources/AgtIngest/Ingester.swift`
+The app:
+- Reads `~/.claude/projects` and `~/.claude-*/projects`.
+- Skips symlinks and subagent folders.
+- Reads bounded tails of transcript files for summaries and detail.
+- Does not write to transcripts, install hooks, read Keychain credentials, launch child processes or open network listeners.
 
-## Important
+## Engineering and validation
 
-The imported upstream package still contains prohibited network and credential capabilities. The static gate is expected to fail until those capabilities are removed from the Strict build graph and source. No build may be called Strict, safe or production-ready until static review, macOS build/signing, and runtime zero-egress acceptance tests pass.
+- [Strict Zero-Egress policy](docs/STRICT-ZERO-EGRESS.md)
+- [Initial upstream audit](docs/INITIAL-AUDIT.md)
+- [Implementation status](docs/STRICT-IMPLEMENTATION-STATUS.md)
+- Static gate: `scripts/strict-zero-egress-gate.py`
+- Reproducible benchmark: `benchmarks/profile-membership.swift`
+- Benchmark baseline: `benchmarks/BASELINE-2026-12-10.md`
+
+## Release rule
+
+The static gate is necessary but not sufficient. Do not call this release-ready until macOS parser tests and app build pass, the final bundle is signed/notarized, and runtime capture proves zero DNS/network traffic from the app and its descendants.
