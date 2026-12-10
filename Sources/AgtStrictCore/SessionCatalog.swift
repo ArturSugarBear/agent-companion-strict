@@ -20,8 +20,9 @@ public enum SessionCatalog {
         for profileName in profileNames {
             let profileRoot = homeDirectory.appendingPathComponent(profileName, isDirectory: true)
             let projectsRoot = profileRoot.appendingPathComponent("projects", isDirectory: true)
-            var isDirectory: ObjCBool = false
-            guard fm.fileExists(atPath: projectsRoot.path, isDirectory: &isDirectory), isDirectory.boolValue,
+            guard let rootValues = try? projectsRoot.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  rootValues.isDirectory == true,
+                  rootValues.isSymbolicLink != true,
                   let enumerator = fm.enumerator(
                     at: projectsRoot,
                     includingPropertiesForKeys: Array(resourceKeys),
