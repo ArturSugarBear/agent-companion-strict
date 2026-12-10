@@ -90,7 +90,7 @@ for source in (ROOT / "Sources").rglob("*.swift"):
             failures.append("SpaceClient URLSession path is missing its strict policy guard")
     if re.search(r"\bNW(Connection|Listener|Browser)\b", code):
         failures.append(f"Network.framework socket use is not allowed: {source.relative_to(ROOT)}")
-    if re.search(r"\\bsocket\\s*\\(\\s*AF_INET6?\\b", code):
+    if re.search(r"\bsocket\s*\(\s*AF_INET6?\b", code):
         if source.relative_to(ROOT).as_posix() != "Sources/AgtMCPBridge/HTTPServer.swift" or "guard allowLocalHTTP else" not in content:
             failures.append(f"unapproved IP socket path: {source.relative_to(ROOT)}")
 
