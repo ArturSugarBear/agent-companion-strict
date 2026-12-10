@@ -28,7 +28,7 @@ struct UpdateSettings: View {
         Form {
             Section {
                 LabeledContent("Installed version") { Text(AppUpdater.versionLabel).font(Typo.mono).textSelection(.enabled) }
-                LabeledContent("Update policy") { Text("Manual installation only").foregroundStyle(theme.secondary) }
+                LabeledContent("Update policy") { Text("Manual installation only").foregroundStyle(theme.muted) }
             } footer: {
                 SettingsNote { Text("Automatic update checks and downloads are removed in STRICT_LOCAL mode.") }
             }
