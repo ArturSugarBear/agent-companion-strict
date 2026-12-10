@@ -20,9 +20,10 @@ final class SessionStore: ObservableObject {
     func refresh() {
         guard !isLoading else { return }
         isLoading = true
+        let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.transcriptURL.path, $0) })
         Task {
             let results = await Task.detached(priority: .utility) {
-                SessionCatalog.scan()
+                SessionCatalog.scan(previous: previous)
             }.value
             sessions = results
             lastScanAt = Date()
