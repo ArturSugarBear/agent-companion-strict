@@ -111,7 +111,7 @@ public final class SpaceTeamClient {
     public let store: SpaceLocalStore
     let http: SpaceClient
 
-    public init(server: String, token: String, accountID: String, email: String, deviceID: String, keys: DeviceKeys, store: SpaceLocalStore) {
+    public convenience init(server: String, token: String, accountID: String, email: String, deviceID: String, keys: DeviceKeys, store: SpaceLocalStore) {
         self.init(server: server, token: token, accountID: accountID, email: email, deviceID: deviceID,
                   keys: keys, store: store, allowTeamNetwork: AgtSecurityPolicy.allowTeamNetwork)
     }
