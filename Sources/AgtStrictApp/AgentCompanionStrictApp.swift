@@ -1,4 +1,5 @@
 import SwiftUI
+import AgtStrictCore
 
 @main
 struct AgentCompanionStrictApp: App {
