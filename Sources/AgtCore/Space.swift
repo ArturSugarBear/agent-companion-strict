@@ -278,9 +278,12 @@ public struct SpaceSecrets: Sendable {
 /// Calls to `agco-comptes`. Synchronous: the daemon makes them off the main thread, one request at a time.
 public struct SpaceClient: Sendable {
     public let server: String
+    public let allowTeamNetwork: Bool
     public var timeout: TimeInterval = 15
 
-    public init(server: String) { self.server = server }
+    public init(server: String, allowTeamNetwork: Bool = AgtSecurityPolicy.allowTeamNetwork) {
+        self.server = server; self.allowTeamNetwork = allowTeamNetwork
+    }
 
     public struct Verified: Sendable {
         public var accountID: String
@@ -346,7 +349,7 @@ public struct SpaceClient: Sendable {
 
     @discardableResult
     public func call(_ method: String, _ path: String, body: [String: Any]? = nil, token: String? = nil) throws -> [String: Any] {
-        guard AgtSecurityPolicy.allowTeamNetwork else { throw SpaceError.transport("Team networking disabled by STRICT_LOCAL") }
+        guard allowTeamNetwork else { throw SpaceError.transport("Team networking disabled by STRICT_LOCAL") }
         guard let url = URL(string: server + path) else { throw SpaceError.invalid(L("invalid address")) }
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
