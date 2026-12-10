@@ -44,11 +44,11 @@ struct SpaceIntegrationTests {
 
     func login(_ email: String, name: String) throws -> SpaceTeamClient {
         let seen = logs().components(separatedBy: "à \(email) : Code de connexion").count - 1
-        let c = SpaceClient(server: url)
+        let c = SpaceClient(server: url, allowTeamNetwork: true)
         try c.askCode(email: email)
         let keys = try DeviceKeys.generate(preferEnclave: false)
         let v = try c.verify(email: email, code: try code(for: email, after: seen), deviceName: name, keys: keys)
-        return SpaceTeamClient(server: url, token: v.token, accountID: v.accountID, email: email, deviceID: v.deviceID, keys: keys, store: MemorySpaceStore())
+        return SpaceTeamClient(server: url, token: v.token, accountID: v.accountID, email: email, deviceID: v.deviceID, keys: keys, store: MemorySpaceStore(), allowTeamNetwork: true)
     }
 
     @Test func fullTeamJourney() throws {
