@@ -52,6 +52,15 @@ final class SocketServer: @unchecked Sendable {
     private func acceptOne() {
         let cfd = accept(listenFD, nil, nil)
         guard cfd >= 0 else { return }
+        // Kernel-authenticated peer identity: do not trust identity fields supplied by a client.
+        // The socket is additionally protected by the 0700 support directory and 0600 socket mode.
+        var peerUID: uid_t = 0
+        var peerGID: gid_t = 0
+        guard getpeereid(cfd, &peerUID, &peerGID) == 0, peerUID == geteuid() else {
+            _ = Darwin.shutdown(cfd, SHUT_RDWR)
+            _ = Darwin.close(cfd)
+            return
+        }
         var one: Int32 = 1
         setsockopt(cfd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
         let conn = Connection(fd: cfd, server: self)
