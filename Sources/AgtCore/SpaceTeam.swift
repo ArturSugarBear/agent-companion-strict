@@ -114,7 +114,7 @@ public final class SpaceTeamClient {
     public init(server: String, token: String, accountID: String, email: String, deviceID: String, keys: DeviceKeys, store: SpaceLocalStore) {
         self.server = server; self.token = token; self.accountID = accountID; self.deviceID = deviceID
         self.email = SpaceCode.normalizedEmail(email) ?? email
-        self.keys = keys; self.store = store; http = SpaceClient(server: server)
+        self.keys = keys; self.store = store; http = SpaceClient(server: server, allowTeamNetwork: allowTeamNetwork)
     }
 
     public func me() throws -> RegistryDevice { try keys.registryDevice(id: deviceID, account: accountID) }
