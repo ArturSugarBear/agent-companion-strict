@@ -67,7 +67,7 @@ Press ENTER when the observation window is complete.
 NOTICE
 
 sudo -v
-sudo sh -c 'echo $ > "$1"; exec tcpdump -i "$2" -nn -s 128 -U -w "$3" "ip or ip6"' sh "$OUT/tcpdump.pid" "$IFACE" "$OUT/network.pcap" >"$OUT/tcpdump.log" 2>&1 &
+sudo sh -c 'echo $$ > "$1"; exec tcpdump -i "$2" -nn -s 128 -U -w "$3" "ip or ip6"' sh "$OUT/tcpdump.pid" "$IFACE" "$OUT/network.pcap" >"$OUT/tcpdump.log" 2>&1 &
 SUDO_PID=$!
 for _ in 1 2 3 4 5; do
   [[ -s "$OUT/tcpdump.pid" ]] && break
