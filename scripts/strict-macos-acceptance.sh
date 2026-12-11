@@ -67,16 +67,21 @@ Press ENTER when the observation window is complete.
 NOTICE
 
 sudo -v
-sudo tcpdump -i "$IFACE" -nn -s 128 -U -w "$OUT/network.pcap" 'ip or ip6' >"$OUT/tcpdump.log" 2>&1 &
-CAPTURE_PID=$!
-sleep 2
-if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then
+sudo sh -c 'echo $ > "$1"; exec tcpdump -i "$2" -nn -s 128 -U -w "$3" "ip or ip6"' sh "$OUT/tcpdump.pid" "$IFACE" "$OUT/network.pcap" >"$OUT/tcpdump.log" 2>&1 &
+SUDO_PID=$!
+for _ in 1 2 3 4 5; do
+  [[ -s "$OUT/tcpdump.pid" ]] && break
+  sleep 1
+done
+[[ -s "$OUT/tcpdump.pid" ]] || { cat "$OUT/tcpdump.log" >&2 || true; fail "tcpdump did not start successfully."; }
+CAPTURE_PID="$(cat "$OUT/tcpdump.pid")"
+if ! sudo kill -0 "$CAPTURE_PID" 2>/dev/null; then
   cat "$OUT/tcpdump.log" >&2 || true
-  fail "tcpdump did not start successfully."
+  fail "tcpdump exited during startup."
 fi
 cleanup() {
   sudo kill -INT "$CAPTURE_PID" 2>/dev/null || true
-  wait "$CAPTURE_PID" 2>/dev/null || true
+  wait "$SUDO_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
