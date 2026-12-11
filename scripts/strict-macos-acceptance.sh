@@ -42,7 +42,7 @@ swift test -c release 2>&1 | tee "$OUT/swift-test.log"
 
 echo
 echo "3/4 Confirm the installed app and daemon processes"
-pgrep -alf 'AgentCompanion|agcod|agco' | tee "$OUT/processes-before-capture.txt" || true
+pgrep -fl 'AgentCompanion|agcod|agco' | tee "$OUT/processes-before-capture.txt" || true
 
 IFACE="$(route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')"
 [[ -n "$IFACE" ]] || fail "could not determine the default network interface."
@@ -69,6 +69,11 @@ NOTICE
 sudo -v
 sudo tcpdump -i "$IFACE" -nn -s 128 -U -w "$OUT/network.pcap" 'ip or ip6' >"$OUT/tcpdump.log" 2>&1 &
 CAPTURE_PID=$!
+sleep 2
+if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then
+  cat "$OUT/tcpdump.log" >&2 || true
+  fail "tcpdump did not start successfully."
+fi
 cleanup() {
   sudo kill -INT "$CAPTURE_PID" 2>/dev/null || true
   wait "$CAPTURE_PID" 2>/dev/null || true
